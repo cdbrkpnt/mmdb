@@ -30,3 +30,5 @@ mmdb stores documents, key-value pairs, time series, graphs, vectors, full text,
 ## Version
 
 This documentation covers mmdb 0.1 as built in the repository, plus the v0.2 features marked as such (databases, user authentication and the redesigned console). Anything not implemented is stated on its page; see the [roadmap](roadmap/roadmap.html).
+
+The [capability and benchmark comparison](../comparison.html) against MongoDB, PostgreSQL, SQLite, Redis, CouchDB, Firestore, Realm, SurrealDB, DuckDB and ArangoDB is published beside this site.
