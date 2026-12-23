@@ -1,7 +1,7 @@
 // Operational views: streams, storage, sync, compute, cluster, users, admin.
 
 import { OfflineStore } from "../vendor/mmdb-client.js";
-import { views, call, db, el, btn, chip, card, field, toggle, table, docTable, kpi, jsonView, jsonEditor, jsonDialog, confirmDialog, infoDialog, openModal, closeModal, errorBox, notice, loading, skeleton, empty, setStatus, toast, copyText, parseJson, fmtJson, short, formatBytes, formatNumber, listCollections, collectionSelect, dbState, navigate, isAdmin, isStatus, server, prefs, savePrefs, applyTheme, ACCENTS, getSession, setSession, requestLog, describeError, icon } from "./core.js";
+import { views, call, db, el, btn, chip, card, field, toggle, table, docTable, kpi, jsonView, jsonEditor, jsonDialog, confirmDialog, infoDialog, openModal, closeModal, errorBox, notice, loading, skeleton, empty, setStatus, toast, copyText, parseJson, fmtJson, short, formatBytes, formatNumber, listCollections, collectionSelect, dbState, navigate, isAdmin, isStatus, server, prefs, savePrefs, applyTheme, ACCENTS, getSession, setSession, requestLog, describeError, icon, timeAgo } from "./core.js";
 import { opChip } from "./views-data.js";
 
 const head = (title, lede, actions) => el("div", { class: "page-head" }, el("div", {}, el("h1", {}, title), el("p", { class: "lede" }, lede)), actions ? el("div", { class: "row" }, actions) : null);
@@ -329,7 +329,7 @@ views.admin = (root) => {
 
 // ------------------------------------------------------------ AI: ask
 
-const AI_UNAVAILABLE = (e) => isStatus(e, 501) || (e && e.code === "unsupported") || (isStatus(e, 400) && /unknown request|ask|embed|remember|recall|forget/i.test(e.message || ""));
+const AI_UNAVAILABLE = (e) => isStatus(e, 501) || (e && e.code === "unsupported") || (isStatus(e, 400) && /unknown request/i.test(e.message || ""));
 function aiNotice(e, what) {
   if (AI_UNAVAILABLE(e)) return notice(`${what} is not available on this server: no AI provider is configured. Start the server with an AI provider (see Agents and MCP for the environment variables) or upgrade to a build that includes the AI crate.`, "warn");
   return errorBox(e);
@@ -395,6 +395,7 @@ views.memory = (root) => {
   const meta = jsonEditor({ id: "mem-meta", rows: 3, value: { source: "console", tags: ["preference"] } });
   const rOut = el("div");
   const remember = async () => {
+    if (!text.value.trim()) { setStatus(rOut, errorBox("Type the text to remember first.")); text.focus(); return; }
     try { const r = await call({ remember: { text: text.value.trim(), metadata: meta.parse("Metadata") || undefined } }); setStatus(rOut, el("div", { class: "row" }, chip("remembered", "ok"), el("code", {}, JSON.stringify(r.id)))); text.value = ""; list(); }
     catch (e) { setStatus(rOut, aiNotice(e, "Memory")); }
   };

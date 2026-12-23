@@ -135,7 +135,12 @@ function changePassword() {
   openModal("Change password", el("div", { class: "stack" }, field("New password", pw), field("Repeat", pw2), err), [btn("Cancel", closeModal), btn("Change", async () => { try { if (pw.value.length < 6) throw new Error("Use at least 6 characters"); if (pw.value !== pw2.value) throw new Error("Passwords do not match"); await db.auth.updateUser(u.name, { password: pw.value }); toast("Password changed"); closeModal(); } catch (e) { setStatus(err, errorBox(e)); } }, { kind: "primary" })]);
 }
 
+let authShowing = null;
 function showAuth(mode) {
+  // A background request that gets a 401 while the form is open must not
+  // rebuild it under the user's hands.
+  if (authShowing === mode && authScreen.childElementCount) return;
+  authShowing = mode;
   document.body.classList.add("auth-mode");
   authScreen.textContent = "";
   const user = el("input", { id: "auth-user", autocomplete: "username", placeholder: "admin", required: true });
@@ -170,7 +175,8 @@ function showAuth(mode) {
   authScreen.appendChild(el("div", { class: "auth-wrap" }, form, el("p", { class: "auth-foot muted" }, "mmdb console. Everything you do here runs against ", el("code", {}, prefs.url))));
   user.focus();
 }
-function hideAuth() { document.body.classList.remove("auth-mode"); authScreen.textContent = ""; }
+function hideAuth() {
+  authShowing = null; document.body.classList.remove("auth-mode"); authScreen.textContent = ""; }
 
 onUnauthorized(() => { if (getSession().token) { setSession({}); toast("Your session expired. Sign in again.", "bad"); } showAuth("login"); });
 
