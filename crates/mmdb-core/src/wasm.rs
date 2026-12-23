@@ -41,7 +41,12 @@ pub struct FunctionMeta {
 pub struct TriggerMeta {
     pub name: String,
     pub collection: String,
-    pub function: String,
+    /// WASM function to call (one of `function` or `webhook` is set).
+    #[serde(default)]
+    pub function: Option<String>,
+    /// HTTP(S) URL that receives the change as JSON by POST.
+    #[serde(default)]
+    pub webhook: Option<String>,
     /// Subset of "insert", "update", "delete". Empty means all.
     #[serde(default)]
     pub on: Vec<String>,
@@ -184,16 +189,32 @@ impl Engine {
 
     // ---- triggers
 
-    pub fn create_trigger(&self, name: &str, collection: &str, function: &str, on: Vec<String>) -> Result<TriggerMeta> {
-        self.function_meta(function)?;
+    pub fn create_trigger(&self, name: &str, collection: &str, function: Option<&str>, webhook: Option<&str>, on: Vec<String>) -> Result<TriggerMeta> {
+        match (function, webhook) {
+            (Some(f), _) => {
+                self.function_meta(f)?;
+            }
+            (None, Some(url)) => {
+                if !(url.starts_with("http://") || url.starts_with("https://")) {
+                    return Err(EngineError::bad("webhook must be an http(s) URL"));
+                }
+            }
+            (None, None) => return Err(EngineError::bad("a trigger needs a function or a webhook")),
+        }
         let collection = &self.resolve_collection(collection)?.name;
         for o in &on {
             if !matches!(o.as_str(), "insert" | "update" | "delete") {
                 return Err(EngineError::bad(format!("trigger event must be insert|update|delete, got {o}")));
             }
         }
-        let meta =
-            TriggerMeta { name: name.to_string(), collection: collection.to_string(), function: function.to_string(), on, created_ns: time::now_nanos() };
+        let meta = TriggerMeta {
+            name: name.to_string(),
+            collection: collection.to_string(),
+            function: function.map(|f| f.to_string()),
+            webhook: webhook.map(|w| w.to_string()),
+            on,
+            created_ns: time::now_nanos(),
+        };
         let mut txn = self.begin();
         txn.put(trigger_key(name), serde_json::to_vec(&meta).unwrap());
         self.commit(txn)?;
@@ -241,8 +262,15 @@ impl Engine {
                 if let Some(d) = &ch.doc {
                     input.insert("doc".into(), Value::Map(d.clone()));
                 }
+                input.insert("ts".into(), Value::Int(ch.ts as i64));
                 fired += 1;
-                match self.call_function(&t.function, &Value::Map(input)) {
+                if let Some(url) = &t.webhook {
+                    if let Err(e) = post_webhook(url, &Value::Map(input.clone())) {
+                        eprintln!("mmdb: trigger {} webhook failed: {e}", t.name);
+                    }
+                }
+                let Some(function) = &t.function else { continue };
+                match self.call_function(function, &Value::Map(input)) {
                     Ok(Value::Map(out)) => {
                         if let Some(Value::Array(reqs)) = out.get("requests") {
                             for r in reqs {
@@ -259,6 +287,25 @@ impl Engine {
         }
         Ok((last, fired))
     }
+}
+
+/// POST a change to a webhook with a 5 s timeout, retrying once.
+pub fn post_webhook(url: &str, payload: &Value) -> Result<()> {
+    let body = json::to_string(payload);
+    let agent = ureq::AgentBuilder::new().timeout(std::time::Duration::from_secs(5)).build();
+    let mut last_err = String::new();
+    for attempt in 0..2 {
+        match agent.post(url).set("content-type", "application/json").send_string(&body) {
+            Ok(_) => return Ok(()),
+            Err(e) => {
+                last_err = e.to_string();
+                if attempt == 0 {
+                    std::thread::sleep(std::time::Duration::from_millis(200));
+                }
+            }
+        }
+    }
+    Err(EngineError::Other(format!("webhook {url}: {last_err}")))
 }
 
 fn blob_hash(meta: &FunctionMeta) -> Result<[u8; 32]> {

@@ -64,11 +64,21 @@ pub struct CollectionSpec {
     pub ttl: Option<TtlSpec>,
     pub mergeable: bool,
     pub timeseries: Option<TimeseriesSpec>,
+    pub embed: Option<EmbedSpec>,
 }
 
 impl CollectionSpec {
     pub fn new(name: &str) -> CollectionSpec {
-        CollectionSpec { name: name.to_string(), key: KeyMode::Id, validation: None, history_ns: None, ttl: None, mergeable: false, timeseries: None }
+        CollectionSpec {
+            name: name.to_string(),
+            key: KeyMode::Id,
+            validation: None,
+            history_ns: None,
+            ttl: None,
+            mergeable: false,
+            timeseries: None,
+            embed: None,
+        }
     }
     pub fn from_value(name: &str, options: Option<&Document>) -> Result<CollectionSpec> {
         let mut spec = CollectionSpec::new(name);
@@ -124,6 +134,22 @@ impl CollectionSpec {
                 return Err(EngineError::bad("a collection cannot be both mergeable and timeseries"));
             }
             spec.timeseries = Some(TimeseriesSpec { time_field, meta_field, granularity, retention_ns });
+        }
+        if let Some(Value::Map(e)) = o.get("embed") {
+            let paths: Vec<String> = match e.get("paths").or_else(|| e.get("path")) {
+                Some(Value::Array(a)) => a.iter().filter_map(|p| p.as_str().map(|s| s.to_string())).collect(),
+                Some(Value::Text(s)) => vec![s.clone()],
+                _ => Vec::new(),
+            };
+            if paths.is_empty() {
+                return Err(EngineError::bad("embed.paths must name at least one text path"));
+            }
+            let into = e.get("into").and_then(|v| v.as_str()).unwrap_or("embedding").to_string();
+            if paths.contains(&into) || into == "_embedHash" {
+                return Err(EngineError::bad("embed.into must not be one of the embedded paths"));
+            }
+            let provider = e.get("provider").and_then(|v| v.as_str()).unwrap_or("default").to_string();
+            spec.embed = Some(EmbedSpec { paths, into, provider });
         }
         Ok(spec)
     }
@@ -228,6 +254,7 @@ pub struct Engine {
     meta_lock: Mutex<()>,
     commit_hook: RwLock<Option<CommitHook>>,
     read_only: std::sync::atomic::AtomicBool,
+    ai: RwLock<Option<Arc<dyn crate::ai::AiProvider>>>,
 }
 
 /// Called under the commit lock with the commit timestamp and the batch
@@ -372,6 +399,7 @@ impl Engine {
             meta_lock: Mutex::new(()),
             commit_hook: RwLock::new(None),
             read_only: std::sync::atomic::AtomicBool::new(false),
+            ai: RwLock::new(None),
         };
         // GC policy: keep versions inside each collection's history window
         let cat2 = catalog.clone();
@@ -415,6 +443,15 @@ impl Engine {
     }
     pub fn now_ts(&self) -> u64 {
         self.hlc.now()
+    }
+
+    /// Install (or clear) the AI provider used by `ask`, `embed`, `recall`
+    /// and the embedding runner. See [`crate::ai::AiProvider`].
+    pub fn set_ai(&self, p: Option<Arc<dyn crate::ai::AiProvider>>) {
+        *self.ai.write() = p;
+    }
+    pub fn ai(&self) -> Option<Arc<dyn crate::ai::AiProvider>> {
+        self.ai.read().clone()
     }
 
     /// Install (or clear) the replication hook. See [`CommitHook`].
@@ -773,12 +810,23 @@ impl Engine {
             ttl: spec.ttl,
             mergeable: spec.mergeable,
             timeseries: spec.timeseries,
+            embed: spec.embed,
             created_ns: time::now_nanos(),
         };
         let mut txn = self.begin();
         txn.put(keys::catalog(keys::CAT_COLLECTION, spec.name.as_bytes()), serde_json::to_vec(&meta).unwrap());
         self.commit(txn)?;
         self.catalog.write().insert_collection(meta.clone());
+        if let Some(embed) = &meta.embed {
+            // vectors written by the embedding runner get an ANN index right away
+            let has_vector = self.catalog.read().indexes_of(meta.id).iter().any(|i| matches!(&i.kind, IndexKind::Vector { path, .. } if *path == embed.into));
+            if !has_vector {
+                self.create_index(
+                    &meta.name,
+                    IndexSpec { name: None, kind: IndexKind::Vector { path: embed.into.clone(), dims: None, metric: "cosine".into() } },
+                )?;
+            }
+        }
         Ok(meta)
     }
 
@@ -2330,6 +2378,22 @@ impl Engine {
         m.insert("actor".into(), Value::Text(hex::encode(self.actor)));
         m.insert("version".into(), Value::Text(VERSION.into()));
         m.insert("hlc".into(), Value::Int(self.hlc.last() as i64));
+        let mut ai = Document::new();
+        match self.ai() {
+            Some(p) => {
+                ai.insert("askProvider".into(), Value::Text(p.name()));
+                ai.insert("embedProvider".into(), Value::Text(p.embed_name()));
+                ai.insert("dims".into(), Value::Int(p.embed_dims() as i64));
+                ai.insert("askAvailable".into(), Value::Bool(p.ask_available()));
+            }
+            None => {
+                ai.insert("askProvider".into(), Value::Null);
+                ai.insert("embedProvider".into(), Value::Null);
+                ai.insert("dims".into(), Value::Int(0));
+                ai.insert("askAvailable".into(), Value::Bool(false));
+            }
+        }
+        m.insert("ai".into(), Value::Map(ai));
         Value::Map(m)
     }
 

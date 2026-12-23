@@ -30,6 +30,7 @@ export class Mmdb {
         this.kv = new KvApi(this);
         this.blobs = new BlobApi(this);
         this.auth = new AuthApi(this);
+        this.memory = new MemoryApi(this);
     }
     /** Replace the bearer token (after login/logout). */
     setToken(token) {
@@ -88,6 +89,41 @@ export class Mmdb {
     }
     stats() {
         return this.json("GET", "/v1/stats");
+    }
+    /**
+     * Ask a question in natural language. The server's AI provider inspects the
+     * collections of the current database, runs request documents (read-only
+     * unless `readonly: false`) and answers. Every request it ran comes back
+     * in `steps`. Fails with `unsupported` when no AI provider is configured.
+     */
+    ask(question, opts = {}) {
+        const req = { ask: question };
+        if (opts.collections)
+            req.collections = opts.collections;
+        if (opts.maxSteps !== undefined)
+            req.maxSteps = opts.maxSteps;
+        if (opts.readonly !== undefined)
+            req.readonly = opts.readonly;
+        if (opts.asOf !== undefined)
+            req.asOf = opts.asOf;
+        if (opts.db !== undefined)
+            req.db = opts.db;
+        return this.execute(req);
+    }
+    /** Embed texts with the server's embedding provider. */
+    embed(texts) {
+        return this.execute({ embed: texts });
+    }
+    /** The Model Context Protocol endpoint agents connect to. */
+    mcpUrl() {
+        return `${this.url}/mcp`;
+    }
+    /** Send one JSON-RPC request to the MCP endpoint (e.g. `tools/list`). */
+    async mcp(method, params = {}) {
+        const body = await this.json("POST", "/mcp", { jsonrpc: "2.0", id: Date.now(), method, params });
+        if (body && body.error)
+            throw new MmdbError(400, "mcp_error", body.error.message);
+        return (body && body.result);
     }
     /** Server-sent change stream. Returns a stop function. */
     changes(since, cb, collection, onError) {
@@ -178,7 +214,39 @@ export class Mmdb {
         return this.json("POST", "/v1/sync/push", { ops: ops });
     }
 }
-/** Users, sessions and first-run setup (`/v1/auth/*`). */
+/** Agent memory primitives stored in the `memories` collection of the current database. */
+export class MemoryApi {
+    constructor(db) {
+        this.db = db;
+    }
+    /** Store a memory; returns its id. The server embeds it when an embedding provider exists. */
+    async remember(text, metadata, id) {
+        const body = { text };
+        if (metadata)
+            body.metadata = metadata;
+        if (id !== undefined && id !== null)
+            body.id = id;
+        const r = await this.db.execute({ remember: body });
+        return r.id;
+    }
+    /** Hybrid recall: vector similarity (when embeddings exist) plus text relevance, fused with recency. */
+    async recall(query, opts = {}) {
+        const body = { query };
+        if (opts.k !== undefined)
+            body.k = opts.k;
+        if (opts.filter)
+            body.filter = opts.filter;
+        if (opts.recency)
+            body.recency = opts.recency;
+        const r = await this.db.execute({ recall: body });
+        return r.memories || [];
+    }
+    /** Forget one memory by id, or every memory matching a filter. */
+    async forget(idOrFilter) {
+        const body = idOrFilter !== null && typeof idOrFilter === "object" && !Array.isArray(idOrFilter) && "filter" in idOrFilter ? { filter: idOrFilter.filter } : { id: idOrFilter };
+        return this.db.execute({ forget: body });
+    }
+}
 export class AuthApi {
     constructor(db) {
         this.db = db;

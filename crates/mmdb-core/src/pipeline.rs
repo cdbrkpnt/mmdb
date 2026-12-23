@@ -1058,7 +1058,7 @@ fn stage_search(engine: &Engine, txn: &mut Txn, _base: Option<&CollectionMeta>, 
     if let Some(v) = m.get("vector").and_then(|v| v.as_map()) {
         let path = v.get("path").and_then(|p| p.as_str()).ok_or_else(|| EngineError::bad("$search.vector needs path"))?;
         let qv = eval(v.get("query").ok_or_else(|| EngineError::bad("$search.vector needs query"))?, &Value::Null, vars)?;
-        let qv = qv.to_vector().ok_or_else(|| EngineError::bad("$search.vector query must be a vector"))?;
+        let qv = query_vector(engine, qv, "$search.vector")?;
         let k = v.get("k").and_then(|k| k.as_i64()).unwrap_or(pool as i64).max(1) as usize;
         let mut ranked: Ranked = Vec::new();
         if let Some(c) = &coll {
@@ -1183,11 +1183,28 @@ fn key_of_doc(d: &Document) -> String {
     }
 }
 
+/// A vector query may be given as text when an embedding provider is
+/// installed: the text is embedded with the same provider that fills the
+/// collection's `embed` fields, so `{"query": "financial results"}` works.
+fn query_vector(engine: &Engine, q: Value, what: &str) -> Result<Vec<f32>> {
+    if let Some(v) = q.to_vector() {
+        return Ok(v);
+    }
+    if let Value::Text(t) = &q {
+        if let Some(ai) = engine.ai() {
+            let mut vs = ai.embed(std::slice::from_ref(t))?;
+            return vs.pop().ok_or_else(|| EngineError::Other("embedding provider returned nothing".into()));
+        }
+        return Err(EngineError::bad(format!("{what} query is text but no embedding provider is configured")));
+    }
+    Err(EngineError::bad(format!("{what} query must be a vector (or text with an embedding provider)")))
+}
+
 fn stage_knn(engine: &Engine, txn: &mut Txn, _base: Option<&CollectionMeta>, input: Input, arg: &Value, vars: &Vars) -> Result<Vec<Document>> {
     let m = arg.as_map().ok_or_else(|| EngineError::bad("$knn needs a document"))?;
     let path_s = m.get("path").and_then(|p| p.as_str()).ok_or_else(|| EngineError::bad("$knn needs path"))?;
     let q = eval(m.get("query").or_else(|| m.get("queryVector")).ok_or_else(|| EngineError::bad("$knn needs query"))?, &Value::Null, vars)?;
-    let q = q.to_vector().ok_or_else(|| EngineError::bad("$knn query must be a vector"))?;
+    let q = query_vector(engine, q, "$knn")?;
     let k = m.get("k").or_else(|| m.get("limit")).and_then(|k| k.as_i64()).unwrap_or(10).max(1) as usize;
     let as_field = m.get("as").and_then(|a| a.as_str()).unwrap_or("_distance").to_string();
     let f = m.get("filter").and_then(|f| f.as_map()).cloned();

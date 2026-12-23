@@ -7,6 +7,7 @@
 //! document.
 #![allow(clippy::type_complexity)]
 
+pub mod ai;
 pub mod catalog;
 pub mod changes;
 pub mod crdt;

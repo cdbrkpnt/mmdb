@@ -141,6 +141,9 @@ export function toast(msg, kind = "ok") {
 
 // Icons: small inline SVG set (stroke icons, currentColor)
 const ICONS = {
+  spark: "M12 3v4m0 10v4M3 12h4m10 0h4M5.6 5.6l2.8 2.8m7.2 7.2 2.8 2.8M5.6 18.4l2.8-2.8m7.2-7.2 2.8-2.8",
+  brain: "M9 4a3 3 0 0 0-3 3v1a3 3 0 0 0-2 5 3 3 0 0 0 2 5v1a3 3 0 0 0 6 0V4a3 3 0 0 0-3 0zm6 0a3 3 0 0 1 3 3v1a3 3 0 0 1 2 5 3 3 0 0 1-2 5v1a3 3 0 0 1-6 0V4a3 3 0 0 1 3 0z",
+  plug: "M9 2v5m6-5v5M6 7h12v3a6 6 0 0 1-12 0V7zm6 9v6",
   db: "M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zm0 0v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3",
   search: "M11 4a7 7 0 1 1 0 14 7 7 0 0 1 0-14zm9 16-4.3-4.3",
   user: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-8 9c0-3.3 3.6-6 8-6s8 2.7 8 6",
@@ -398,6 +401,7 @@ export const NAV = [
   { group: "Storage", items: [{ key: "kv", label: "Key-value", icon: "key" }, { key: "blobs", label: "Blobs", icon: "box" }] },
   { group: "Sync", items: [{ key: "sync", label: "Offline replica", icon: "sync" }] },
   { group: "Compute", items: [{ key: "functions", label: "Functions", icon: "cpu" }] },
+  { group: "AI", items: [{ key: "ask", label: "Ask", icon: "spark" }, { key: "memory", label: "Memory", icon: "brain" }, { key: "agents", label: "Agents and MCP", icon: "plug" }] },
   { group: "Operate", items: [{ key: "cluster", label: "Cluster", icon: "cluster" }, { key: "users", label: "Users", icon: "users", admin: true }, { key: "admin", label: "Admin", icon: "gear" }] },
 ];
 export function viewTitle(key) { for (const g of NAV) for (const i of g.items) if (i.key === key) return i.label; return key; }

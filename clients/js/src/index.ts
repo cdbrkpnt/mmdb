@@ -61,6 +61,8 @@ export class Mmdb {
   readonly kv: KvApi;
   readonly blobs: BlobApi;
   readonly auth: AuthApi;
+  /** Agent memory: remember, recall (hybrid vector + text + recency), forget. */
+  readonly memory: MemoryApi;
 
   constructor(opts: MmdbOptions) {
     this.url = opts.url.replace(/\/+$/, "");
@@ -70,6 +72,7 @@ export class Mmdb {
     this.kv = new KvApi(this);
     this.blobs = new BlobApi(this);
     this.auth = new AuthApi(this);
+    this.memory = new MemoryApi(this);
   }
 
   /** Replace the bearer token (after login/logout). */
@@ -134,6 +137,39 @@ export class Mmdb {
 
   stats(): Promise<Doc> {
     return this.json("GET", "/v1/stats");
+  }
+
+  /**
+   * Ask a question in natural language. The server's AI provider inspects the
+   * collections of the current database, runs request documents (read-only
+   * unless `readonly: false`) and answers. Every request it ran comes back
+   * in `steps`. Fails with `unsupported` when no AI provider is configured.
+   */
+  ask(question: string, opts: AskOptions = {}): Promise<AskResult> {
+    const req: Doc = { ask: question };
+    if (opts.collections) req.collections = opts.collections;
+    if (opts.maxSteps !== undefined) req.maxSteps = opts.maxSteps;
+    if (opts.readonly !== undefined) req.readonly = opts.readonly;
+    if (opts.asOf !== undefined) req.asOf = opts.asOf;
+    if (opts.db !== undefined) req.db = opts.db;
+    return this.execute<AskResult>(req);
+  }
+
+  /** Embed texts with the server's embedding provider. */
+  embed(texts: string[]): Promise<{ vectors: number[][]; dims: number; provider: string }> {
+    return this.execute({ embed: texts });
+  }
+
+  /** The Model Context Protocol endpoint agents connect to. */
+  mcpUrl(): string {
+    return `${this.url}/mcp`;
+  }
+
+  /** Send one JSON-RPC request to the MCP endpoint (e.g. `tools/list`). */
+  async mcp<T = any>(method: string, params: Doc = {}): Promise<T> {
+    const body = await this.json<{ result?: T; error?: { code: number; message: string } }>("POST", "/mcp", { jsonrpc: "2.0", id: Date.now(), method, params });
+    if (body && body.error) throw new MmdbError(400, "mcp_error", body.error.message);
+    return (body && body.result) as T;
   }
 
   /** Server-sent change stream. Returns a stop function. */
@@ -217,6 +253,48 @@ export class Mmdb {
 }
 
 /** Users, sessions and first-run setup (`/v1/auth/*`). */
+export interface AskOptions {
+  /** Restrict the model to these collections (short or full names). */
+  collections?: string[];
+  /** Maximum request documents the model may run (server default 6). */
+  maxSteps?: number;
+  /** Default true: the model may only read. */
+  readonly?: boolean;
+  /** Answer from the data as it was at this instant. */
+  asOf?: string;
+  db?: string;
+}
+export interface AskStep { request: Doc; result_summary: Json; elapsed_ms: number }
+export interface AskResult { answer: string; steps: AskStep[]; model: string; usage: Doc }
+export interface Memory { _id: Json; text: string; metadata?: Doc; createdAt?: Json; score?: number; [k: string]: Json | undefined }
+
+/** Agent memory primitives stored in the `memories` collection of the current database. */
+export class MemoryApi {
+  constructor(private db: Mmdb) {}
+  /** Store a memory; returns its id. The server embeds it when an embedding provider exists. */
+  async remember(text: string, metadata?: Doc, id?: Json): Promise<Json> {
+    const body: Doc = { text };
+    if (metadata) body.metadata = metadata;
+    if (id !== undefined && id !== null) body.id = id;
+    const r = await this.db.execute<{ id: Json }>({ remember: body });
+    return r.id;
+  }
+  /** Hybrid recall: vector similarity (when embeddings exist) plus text relevance, fused with recency. */
+  async recall(query: string, opts: { k?: number; filter?: Doc; recency?: string } = {}): Promise<Memory[]> {
+    const body: Doc = { query };
+    if (opts.k !== undefined) body.k = opts.k;
+    if (opts.filter) body.filter = opts.filter;
+    if (opts.recency) body.recency = opts.recency;
+    const r = await this.db.execute<{ memories: Memory[] }>({ recall: body });
+    return r.memories || [];
+  }
+  /** Forget one memory by id, or every memory matching a filter. */
+  async forget(idOrFilter: Json | { filter: Doc }): Promise<{ deleted: number }> {
+    const body: Doc = idOrFilter !== null && typeof idOrFilter === "object" && !Array.isArray(idOrFilter) && "filter" in (idOrFilter as Doc) ? { filter: (idOrFilter as { filter: Doc }).filter } : { id: idOrFilter as Json };
+    return this.db.execute({ forget: body });
+  }
+}
+
 export class AuthApi {
   constructor(private db: Mmdb) {}
   status(): Promise<AuthStatus> {

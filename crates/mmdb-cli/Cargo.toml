@@ -16,6 +16,8 @@ mmdb-server = { path = "../mmdb-server" }
 mmdb-mongo = { path = "../mmdb-mongo" }
 mmdb-repl = { path = "../mmdb-repl" }
 mmdb-router = { path = "../mmdb-router" }
+mmdb-ai = { path = "../mmdb-ai" }
+mmdb-mcp = { path = "../mmdb-mcp" }
 clap = { workspace = true }
 serde_json = { workspace = true }
 anyhow = { workspace = true }

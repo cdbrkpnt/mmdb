@@ -204,7 +204,7 @@ views.functions = (root) => {
     setStatus(list, skeleton(2));
     try { const r = await call({ listFunctions: true }); const fs = r.functions || []; setStatus(list, table(["Name", { label: "Bytes", num: true }, "Hash", "Limits", ""], fs.map((f) => [el("code", {}, f.name), formatNumber(f.len), el("code", { title: f.hash }, (f.hash || "").slice(0, 16) + "..."), f.fuel ? chip(`fuel ${formatNumber(f.fuel)}`) : chip("default fuel"), el("div", { class: "row tight" }, btn("Use", () => { fname.value = f.name; }, { size: "small" }), btn("Drop", async () => { if (await confirmDialog("Drop function", `Drop function ${f.name}?`, "Drop")) { try { await call({ dropFunction: f.name }); refresh(); } catch (e) { toast(describeError(e), "bad"); } } }, { size: "small", kind: "danger" }))]), { emptyText: "No functions registered" })); }
     catch (e) { setStatus(list, errorBox(e)); }
-    try { const r = await call({ listTriggers: true }); const ts = r.triggers || []; setStatus(trigList, table(["Trigger", "Collection", "Function", "Events", ""], ts.map((t) => [el("code", {}, t.name), el("code", {}, t.collection), el("code", {}, t.function), el("span", { class: "row tight" }, (t.on || []).length ? t.on.map((o) => chip(o)) : chip("all events")), btn("Drop", async () => { if (await confirmDialog("Drop trigger", `Drop trigger ${t.name}?`, "Drop")) { try { await call({ dropTrigger: t.name }); refresh(); } catch (e) { toast(describeError(e), "bad"); } } }, { size: "small", kind: "danger" })]), { emptyText: "No triggers" })); }
+    try { const r = await call({ listTriggers: true }); const ts = r.triggers || []; setStatus(trigList, table(["Trigger", "Collection", "Function or webhook", "Events", ""], ts.map((t) => [el("code", {}, t.name), el("code", {}, t.collection), t.webhook ? el("span", { class: "row tight" }, chip("webhook", "warn"), el("code", { title: t.webhook }, short(t.webhook, 40))) : el("code", {}, t.function), el("span", { class: "row tight" }, (t.on || []).length ? t.on.map((o) => chip(o)) : chip("all events")), btn("Drop", async () => { if (await confirmDialog("Drop trigger", `Drop trigger ${t.name}?`, "Drop")) { try { await call({ dropTrigger: t.name }); refresh(); } catch (e) { toast(describeError(e), "bad"); } } }, { size: "small", kind: "danger" })]), { emptyText: "No triggers" })); }
     catch (e) { setStatus(trigList, errorBox(e)); }
   };
   const upName = el("input", { id: "fn-upname", value: "echo" }); const upFile = el("input", { type: "file", id: "fn-file", accept: ".wasm" }); const fuel = el("input", { id: "fn-fuel", type: "number", placeholder: "default 50M" }); const upOut = el("div");
@@ -220,14 +220,22 @@ views.functions = (root) => {
   };
   const finput = jsonEditor({ id: "fn-input", value: { hello: "world", n: [1, 2, 3] }, rows: 4 }); const callOut = el("div");
   const callFn = async () => { try { const t0 = performance.now(); const r = await call({ callFunction: fname.value.trim(), input: finput.parse("Input") ?? null }); setStatus(callOut, el("div", { class: "stack" }, el("span", { class: "muted" }, `${(performance.now() - t0).toFixed(1)} ms`), jsonView(r.output))); } catch (e) { setStatus(callOut, errorBox(e)); } };
-  const tName = el("input", { id: "tr-name", value: "audit" }); const tColl = el("input", { id: "tr-coll", value: localStorage.getItem("mmdb-ui-coll") || "users" }); const tFn = el("input", { id: "tr-fn", value: "echo" }); const tOn = el("input", { id: "tr-on", value: "insert,update", placeholder: "insert,update,delete (empty = all)" }); const tOut = el("div");
-  const createTrigger = async () => { try { const on = tOn.value.split(",").map((s) => s.trim()).filter(Boolean); await call({ createTrigger: tName.value.trim(), collection: tColl.value.trim(), function: tFn.value.trim(), on }); setStatus(tOut, chip("trigger created", "ok")); refresh(); } catch (e) { setStatus(tOut, errorBox(e)); } };
+  const tName = el("input", { id: "tr-name", value: "audit" }); const tColl = el("input", { id: "tr-coll", value: localStorage.getItem("mmdb-ui-coll") || "users" }); const tFn = el("input", { id: "tr-fn", value: "echo", placeholder: "function name" }); const tHook = el("input", { id: "tr-webhook", placeholder: "https://example.com/hooks/mmdb" }); const tOn = el("input", { id: "tr-on", value: "insert,update", placeholder: "insert,update,delete (empty = all)" }); const tOut = el("div");
+  const createTrigger = async () => {
+    try {
+      const on = tOn.value.split(",").map((s) => s.trim()).filter(Boolean);
+      const req = { createTrigger: tName.value.trim(), collection: tColl.value.trim(), on };
+      if (tHook.value.trim()) req.webhook = tHook.value.trim(); else req.function = tFn.value.trim();
+      if (!req.webhook && !req.function) throw new Error("Give a function name or a webhook URL");
+      await call(req); setStatus(tOut, chip("trigger created", "ok")); refresh();
+    } catch (e) { setStatus(tOut, errorBox(e)); }
+  };
   const runTriggers = async () => { try { const r = await call({ runTriggers: true, since: 0 }); setStatus(tOut, el("div", { class: "row" }, chip(`fired ${r.fired}`, "ok"), el("span", { class: "muted" }, `up to ts ${r.last}`))); } catch (e) { setStatus(tOut, errorBox(e)); } };
   root.appendChild(card("Functions", list, [btn("Refresh", refresh, { icon: "refresh", size: "small" })]));
   root.appendChild(el("div", { class: "grid-2" },
     card("Register a module", el("div", { class: "stack" }, el("div", { class: "grid-2" }, field("Name", upName), field("Fuel budget", fuel)), field(".wasm file (exports memory, alloc, run)", upFile), el("div", { class: "row" }, btn("Load echo example", () => { pendingB64 = echoModuleBase64(); setStatus(upOut, chip("echo example loaded; click Register", "ok")); }), btn("Register", register, { kind: "primary", icon: "up" })), upOut)),
     card("Call a function", el("div", { class: "stack" }, field("Function", fname), field("Input (JSON)", finput.el), el("div", { class: "row" }, btn("Call", callFn, { kind: "primary", icon: "play" })), callOut))));
-  root.appendChild(card("Triggers", el("div", { class: "stack" }, trigList, el("div", { class: "grid-4" }, field("Trigger name", tName), field("Collection", tColl), field("Function", tFn), field("Events", tOn)), el("div", { class: "row" }, btn("Create trigger", createTrigger, { kind: "primary", icon: "plus" })), tOut), [btn("Run triggers now", runTriggers, { size: "small", icon: "play" })]));
+  root.appendChild(card("Triggers", el("div", { class: "stack" }, trigList, el("div", { class: "grid-4" }, field("Trigger name", tName), field("Collection", tColl), field("Function", tFn, "WASM function to call"), field("Events", tOn)), field("Webhook URL (instead of a function)", tHook, "the server POSTs {trigger, collection, id, op, doc, ts} with a 5 s timeout; agents and services react to changes this way"), el("div", { class: "row" }, btn("Create trigger", createTrigger, { kind: "primary", icon: "plus" })), tOut), [btn("Run triggers now", runTriggers, { size: "small", icon: "play" })]));
   refresh();
 };
 
@@ -317,4 +325,144 @@ views.admin = (root) => {
   root.appendChild(card("Connection", el("div", { class: "stack" }, el("div", { class: "row" }, field("Server URL", url), btn("Save and reload", () => { savePrefs({ url: url.value.replace(/\/+$/, "") }); location.reload(); }, { kind: "primary" })), el("span", { class: "muted" }, "The console talks to its own origin by default; point it at another mmdb server to administer it (that server must allow cross-origin requests)."))));
   root.appendChild(card("Request log", logBox, [btn("Refresh", renderLog, { icon: "refresh", size: "small" })]));
   renderLog();
+};
+
+// ------------------------------------------------------------ AI: ask
+
+const AI_UNAVAILABLE = (e) => isStatus(e, 501) || (e && e.code === "unsupported") || (isStatus(e, 400) && /unknown request|ask|embed|remember|recall|forget/i.test(e.message || ""));
+function aiNotice(e, what) {
+  if (AI_UNAVAILABLE(e)) return notice(`${what} is not available on this server: no AI provider is configured. Start the server with an AI provider (see Agents and MCP for the environment variables) or upgrade to a build that includes the AI crate.`, "warn");
+  return errorBox(e);
+}
+const ASK_HISTORY_KEY = "mmdb-ui-ask-history";
+function askHistory() { try { return JSON.parse(localStorage.getItem(ASK_HISTORY_KEY) || "[]"); } catch { return []; } }
+function pushAskHistory(entry) { const h = [entry, ...askHistory().filter((x) => x.q !== entry.q)].slice(0, 30); try { localStorage.setItem(ASK_HISTORY_KEY, JSON.stringify(h)); } catch { /* storage may be unavailable */ } }
+
+views.ask = (root) => {
+  root.appendChild(head("Ask", "Ask a question in plain language. The server's model reads the shapes of your collections, runs request documents against the current database, and answers. Every query it ran is shown, so the answer is auditable. Read-only unless you allow writes."));
+  const q = el("textarea", { id: "ask-q", rows: 3, placeholder: "Which customers spent the most in the last 30 days, and what did they buy?" });
+  const readonly = el("input", { type: "checkbox", id: "ask-readonly", checked: true });
+  const steps = el("input", { id: "ask-steps", type: "number", value: "6", min: "1", max: "20" });
+  const asOf = el("input", { id: "ask-asof", type: "datetime-local" });
+  const scope = el("div", { class: "row wrap", id: "ask-scope" });
+  const out = el("div", { class: "stack" });
+  const hist = el("div");
+  const chosen = new Set();
+  const renderScope = async () => {
+    try {
+      const cols = await listCollections();
+      setStatus(scope, el("span", {}, ...cols.map((c) => { const b = el("button", { type: "button", class: "chip toggle-chip" + (chosen.has(c.short) ? " on" : ""), onclick: () => { chosen.has(c.short) ? chosen.delete(c.short) : chosen.add(c.short); renderScope(); } }, c.short); return b; })));
+      if (!cols.length) setStatus(scope, el("span", { class: "muted" }, "No collections in this database yet."));
+    } catch (e) { setStatus(scope, errorBox(e)); }
+  };
+  const renderHistory = () => {
+    const h = askHistory();
+    setStatus(hist, h.length ? el("div", { class: "stack tight" }, ...h.map((x) => el("button", { type: "button", class: "menu-item", onclick: () => { q.value = x.q; run(); } }, icon("history"), el("span", { class: "grow" }, short(x.q, 90)), el("span", { class: "muted" }, timeAgoSafe(x.at))))) : el("span", { class: "muted" }, "Questions you ask appear here."));
+  };
+  const renderAnswer = (r, question, ms) => {
+    const stepsEl = (r.steps || []).map((st, i) => el("details", { class: "step" }, el("summary", {}, el("span", { class: "row tight" }, chip(`step ${i + 1}`), el("code", {}, short(JSON.stringify(st.request), 110)), el("span", { class: "muted" }, `${st.elapsed_ms ?? "?"} ms`))), el("div", { class: "grid-2" }, el("div", { class: "stack tight" }, el("div", { class: "muted" }, "Request the model ran"), jsonView(st.request), btn("Open in Query", () => { localStorage.setItem("mmdb-ui-query-draft", JSON.stringify(st.request, null, 2)); navigate("query"); }, { size: "small" })), el("div", { class: "stack tight" }, el("div", { class: "muted" }, "Result summary"), jsonView(st.result_summary)))));
+    const usage = r.usage && typeof r.usage === "object" ? Object.entries(r.usage).filter(([, v]) => typeof v === "number").map(([k, v]) => chip(`${k} ${formatNumber(v)}`)) : [];
+    out.prepend(card(el("div", { class: "row" }, el("span", { class: "strong grow" }, question), el("span", { class: "muted" }, `${ms.toFixed(0)} ms`)), el("div", { class: "stack" }, el("div", { class: "answer" }, ...String(r.answer || "").split(/\n{2,}/).map((p) => el("p", {}, p))), el("div", { class: "row tight" }, chip(r.model || "model", "neutral"), chip(`${(r.steps || []).length} queries`), ...usage), stepsEl.length ? el("div", { class: "stack tight" }, el("div", { class: "muted" }, "Queries the model ran"), ...stepsEl) : el("span", { class: "muted" }, "The model answered without running a query.")), [btn("Copy answer", () => copyText(String(r.answer || "")), { size: "small", icon: "copy" })]));
+  };
+  const run = async () => {
+    const question = q.value.trim(); if (!question) return;
+    const pending = el("div", { class: "card" }, loading("Thinking")); out.prepend(pending);
+    const t0 = performance.now();
+    try {
+      const req = { ask: question, readonly: readonly.checked, maxSteps: Number(steps.value) || 6 };
+      if (chosen.size) req.collections = [...chosen];
+      if (asOf.value) req.asOf = new Date(asOf.value).toISOString();
+      const r = await call(req);
+      pending.remove(); renderAnswer(r, question, performance.now() - t0);
+      pushAskHistory({ q: question, at: Date.now() }); renderHistory();
+    } catch (e) { pending.remove(); out.prepend(card("Could not answer", aiNotice(e, "Ask"))); }
+  };
+  q.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.key === "Enter") run(); });
+  root.appendChild(el("div", { class: "grid-3-1" },
+    card("Question", el("div", { class: "stack" }, q, el("div", { class: "row wrap" }, toggle("Read-only (the model may not write)", readonly), field("Max queries", steps), field("As of (time travel)", asOf)), field("Limit to collections (optional)", scope), el("div", { class: "row" }, btn("Ask (Ctrl+Enter)", run, { kind: "primary", icon: "spark" }), btn("Clear", () => { out.textContent = ""; }, { size: "small" })))),
+    card("Recent questions", hist)));
+  root.appendChild(out);
+  renderScope(); renderHistory();
+  root.addEventListener("db-changed", renderScope);
+};
+function timeAgoSafe(ms) { try { return new Date(ms).toLocaleTimeString(); } catch { return ""; } }
+
+// ------------------------------------------------------------ AI: memory
+
+views.memory = (root) => {
+  root.appendChild(head("Memory", "Agent memory primitives: remember text with metadata, recall by meaning (vectors when an embedding provider exists, text relevance otherwise) fused with recency, and forget. Memories live in the memories collection of the current database and can be queried like any other documents."));
+  const text = el("textarea", { id: "mem-text", rows: 3, placeholder: "The customer prefers email over phone and asked for invoices in PDF." });
+  const meta = jsonEditor({ id: "mem-meta", rows: 3, value: { source: "console", tags: ["preference"] } });
+  const rOut = el("div");
+  const remember = async () => {
+    try { const r = await call({ remember: { text: text.value.trim(), metadata: meta.parse("Metadata") || undefined } }); setStatus(rOut, el("div", { class: "row" }, chip("remembered", "ok"), el("code", {}, JSON.stringify(r.id)))); text.value = ""; list(); }
+    catch (e) { setStatus(rOut, aiNotice(e, "Memory")); }
+  };
+  const query = el("input", { id: "mem-q", placeholder: "invoices" }); const k = el("input", { id: "mem-k", type: "number", value: "10", min: "1", max: "100" }); const recency = el("input", { id: "mem-recency", value: "30d", placeholder: "half-life, e.g. 30d" });
+  const filter = jsonEditor({ id: "mem-filter", rows: 2, placeholder: '{"metadata.tags": "preference"}' });
+  const results = el("div");
+  const recall = async () => {
+    setStatus(results, loading("Recalling"));
+    try {
+      const req = { recall: { query: query.value.trim(), k: Number(k.value) || 10 } };
+      if (recency.value.trim()) req.recall.recency = recency.value.trim();
+      const f = filter.parse("Filter"); if (f && Object.keys(f).length) req.recall.filter = f;
+      const r = await call(req); const ms = r.memories || [];
+      setStatus(results, ms.length ? el("div", { class: "stack tight" }, ...ms.map((m) => memoryRow(m, true))) : empty("Nothing recalled for that query."));
+    } catch (e) { setStatus(results, aiNotice(e, "Recall")); }
+  };
+  const all = el("div");
+  const list = async () => {
+    setStatus(all, skeleton(3));
+    try { const r = await call({ find: "memories", sort: { createdAt: -1 }, limit: 50 }); const ms = r.docs || []; setStatus(all, ms.length ? el("div", { class: "stack tight" }, ...ms.map((m) => memoryRow(m, false))) : empty("No memories in this database yet.")); }
+    catch (e) { setStatus(all, errorBox(e)); }
+  };
+  function memoryRow(m, scored) {
+    return el("div", { class: "memory-row row" }, el("div", { class: "grow stack tight" }, el("div", {}, m.text), el("div", { class: "row tight muted" }, scored && typeof m.score === "number" ? chip(`score ${m.score.toFixed(3)}`, "ok") : null, m.createdAt ? el("span", {}, typeof m.createdAt === "object" && m.createdAt.$date ? timeAgo(m.createdAt.$date) : String(m.createdAt)) : null, m.metadata ? el("code", {}, short(JSON.stringify(m.metadata), 80)) : null, m.embedding ? chip("embedded") : null)), btn("Forget", async () => { if (!(await confirmDialog("Forget memory", "Remove this memory?", "Forget"))) return; try { await call({ forget: { id: m._id } }); toast("Forgotten"); list(); recallIfQuery(); } catch (e) { toast(describeError(e), "bad"); } }, { size: "small", kind: "danger" }));
+  }
+  const recallIfQuery = () => { if (query.value.trim()) recall(); };
+  query.addEventListener("keydown", (e) => { if (e.key === "Enter") recall(); });
+  root.appendChild(el("div", { class: "grid-2" },
+    card("Remember", el("div", { class: "stack" }, field("Text", text), field("Metadata (JSON)", meta.el), el("div", { class: "row" }, btn("Remember", remember, { kind: "primary", icon: "plus" })), rOut)),
+    card("Recall", el("div", { class: "stack" }, field("Query", query), el("div", { class: "grid-2" }, field("Top k", k), field("Recency half-life", recency)), field("Filter (optional)", filter.el), el("div", { class: "row" }, btn("Recall", recall, { kind: "primary", icon: "search" })), results))));
+  root.appendChild(card("All memories (newest first)", all, [btn("Refresh", list, { size: "small", icon: "refresh" })]));
+  list();
+  root.addEventListener("db-changed", list);
+};
+
+// ------------------------------------------------------------ AI: agents and MCP
+
+views.agents = (root) => {
+  root.appendChild(head("Agents and MCP", "mmdb speaks the Model Context Protocol, so Claude Code, Claude Desktop and any MCP client can list databases, inspect shapes, query, search, write, read history and use memory as tools. This page shows the connection details, the tools the server exposes and the state of the AI providers."));
+  const url = db.mcpUrl(); const token = getSession().token || "";
+  const authHint = token ? "This session's token is used below; agents need their own token or user (create one under Users)." : "This server is in open-access mode: no token is needed.";
+  const headerArg = token ? ` --header "Authorization: Bearer <token>"` : "";
+  const snippets = [
+    ["Claude Code", `claude mcp add --transport http mmdb ${url}${headerArg}`],
+    ["Claude Desktop (claude_desktop_config.json)", JSON.stringify({ mcpServers: { mmdb: { url, ...(token ? { headers: { Authorization: "Bearer <token>" } } : {}) } } }, null, 2)],
+    ["Any MCP client (Streamable HTTP)", `POST ${url}\nContent-Type: application/json${token ? "\nAuthorization: Bearer <token>" : ""}\n\n{"jsonrpc":"2.0","id":1,"method":"tools/list"}`],
+    ["Local stdio (no server)", `mmdb mcp ./data            # stdio MCP over a local store\nmmdb mcp ${db.baseUrl()}   # proxy to this server's /mcp`],
+  ];
+  const snippetCards = snippets.map(([title, text]) => card(title, el("pre", { class: "code" }, text), [btn("Copy", () => copyText(text), { size: "small", icon: "copy" })]));
+  const toolsBox = el("div", {}, skeleton(4)); const provBox = el("div", {}, skeleton(2));
+  const loadTools = async () => {
+    try {
+      const r = await db.mcp("tools/list", {});
+      const tools = (r && r.tools) || [];
+      setStatus(toolsBox, tools.length ? table(["Tool", "Description", "Input"], tools.map((t) => [el("code", {}, t.name), el("span", {}, t.description || ""), el("details", {}, el("summary", {}, "schema"), jsonView(t.inputSchema || {}))]), { emptyText: "No tools" }) : empty("The MCP endpoint answered but exposes no tools."));
+    } catch (e) {
+      if (isStatus(e, 404) || isStatus(e, 405)) setStatus(toolsBox, notice("MCP is not enabled on this server (no /mcp endpoint). Start a build with the MCP crate, or run `mmdb mcp ./data` locally over stdio.", "warn"));
+      else setStatus(toolsBox, errorBox(e));
+    }
+  };
+  const loadProviders = async () => {
+    try {
+      const s = await call({ stats: true }); const ai = s.ai || {};
+      const row = (label, v) => el("div", { class: "row" }, el("span", { class: "muted", style: "min-width:12rem" }, label), v ? chip(String(v), "ok") : chip("not configured", "warn"));
+      setStatus(provBox, el("div", { class: "stack tight" }, row("Ask (language model)", ai.askProvider), row("Embeddings", ai.embedProvider), row("Embedding dimensions", ai.dims), el("p", { class: "muted" }, "Configure with environment variables on the server: ANTHROPIC_API_KEY (or `ant auth login`) for Ask; VOYAGE_API_KEY, or MMDB_EMBED_URL + MMDB_EMBED_API_KEY for hosted embeddings; without them the built-in local embedder is used."), el("p", { class: "muted" }, authHint)));
+    } catch (e) { setStatus(provBox, errorBox(e)); }
+  };
+  root.appendChild(el("div", { class: "grid-2" }, card("Connect", el("div", { class: "stack" }, el("div", { class: "row" }, el("span", { class: "muted" }, "MCP endpoint"), el("code", {}, url), btn("Copy", () => copyText(url), { size: "small", icon: "copy" })), ...snippetCards)), el("div", { class: "stack" }, card("AI providers", provBox, [btn("Refresh", loadProviders, { size: "small", icon: "refresh" })]), card("Why MCP", el("div", { class: "stack tight" }, el("p", {}, "An agent connected over MCP gets typed tools instead of raw SQL or HTTP: it can discover the schema from inferred shapes, run bounded queries, search by meaning, and keep memories across sessions in this database."), el("p", { class: "muted" }, "Tools respect the connecting user's role: a reader sees only read tools; mutating tools need writer or admin."))))));
+  root.appendChild(card("Tools exposed by this server", toolsBox, [btn("Refresh", loadTools, { size: "small", icon: "refresh" })]));
+  loadTools(); loadProviders();
 };

@@ -49,9 +49,16 @@ enum Cmd {
         /// Do not serve the embedded web UI under /ui/.
         #[arg(long, default_value_t = false)]
         no_ui: bool,
-        /// Run WASM triggers in the background.
+        /// Run WASM and webhook triggers in the background.
         #[arg(long, default_value_t = true)]
         triggers: bool,
+        /// Disable the in-database AI (ask, embeddings, memory). Providers come from the environment:
+        /// Anthropic credentials for `ask`, VOYAGE_API_KEY or MMDB_EMBED_URL for embeddings, else a local embedder.
+        #[arg(long)]
+        no_ai: bool,
+        /// Disable the MCP endpoint at /mcp.
+        #[arg(long)]
+        no_mcp: bool,
         /// Raft: this node's id (1-based). Enables replication together with --raft-listen and --raft-peers.
         #[arg(long)]
         raft_id: Option<u64>,
@@ -61,6 +68,16 @@ enum Cmd {
         /// Raft: peers as id=host:port, comma separated (exclude this node).
         #[arg(long)]
         raft_peers: Option<String>,
+    },
+    /// Speak the Model Context Protocol over stdio for a local store, or forward to a server's /mcp.
+    Mcp {
+        /// Local store directory or http(s) URL of a running server.
+        target: String,
+        /// Expose only read-only tools.
+        #[arg(long)]
+        readonly: bool,
+        #[arg(long)]
+        token: Option<String>,
     },
     /// Run a sharding router in front of several mmdb servers (documents placed by hash of _id).
     Router {
@@ -345,7 +362,7 @@ fn main() -> Result<()> {
     let cli = Cli::parse();
     let (mem, cache) = (cli.memtable_mb, cli.cache_mb);
     match cli.cmd {
-        Cmd::Serve { store, listen, token, auth_file, mongo_listen, mongo_users, no_ui, triggers, raft_id, raft_listen, raft_peers } => {
+        Cmd::Serve { store, listen, token, auth_file, mongo_listen, mongo_users, no_ui, triggers, no_ai, no_mcp, raft_id, raft_listen, raft_peers } => {
             let engine = Arc::new(open(&store, mem, cache)?);
             let addr: std::net::SocketAddr = listen.parse().with_context(|| format!("bad listen address {listen}"))?;
             let auth = auth_file.map(|p| mmdb_server::AuthConfig::from_file(&p).with_context(|| format!("reading auth file {}", p.display()))).transpose()?;
@@ -370,6 +387,19 @@ fn main() -> Result<()> {
             if triggers {
                 let _stop = mmdb_core::wasm::start_trigger_runner(engine.clone());
             }
+            if !no_ai {
+                let summary = mmdb_ai::install(&engine);
+                match &summary.ask {
+                    Some(model) => eprintln!("mmdb ai: ask via {model}; embeddings {} ({} dims)", summary.embed, summary.dims),
+                    None => eprintln!(
+                        "mmdb ai: ask unavailable ({}); embeddings {} ({} dims)",
+                        summary.ask_error.clone().unwrap_or_else(|| "no Anthropic credentials".into()),
+                        summary.embed,
+                        summary.dims
+                    ),
+                }
+                let _stop = mmdb_core::ai::start_embedding_runner(engine.clone());
+            }
             if let Some(m) = mongo_listen {
                 let maddr: std::net::SocketAddr = m.parse().with_context(|| format!("bad --mongo-listen {m}"))?;
                 let e2 = engine.clone();
@@ -391,7 +421,49 @@ fn main() -> Result<()> {
                 eprintln!("mmdb web UI on http://{addr}/ui/");
             }
             eprintln!("mmdb serving {} on http://{addr}", store.display());
-            rt.block_on(mmdb_server::serve(engine, addr, mmdb_server::ServerOptions { token, auth, leader_hint, ui: Some(!no_ui), ..Default::default() }))?;
+            rt.block_on(mmdb_server::serve(
+                engine,
+                addr,
+                mmdb_server::ServerOptions { token, auth, leader_hint, ui: Some(!no_ui), mcp: Some(!no_mcp), ..Default::default() },
+            ))?;
+        }
+        Cmd::Mcp { target, readonly, token } => {
+            if target.starts_with("http://") || target.starts_with("https://") {
+                // forward newline-delimited JSON-RPC from stdin to the server's /mcp
+                let url = format!("{}/mcp", target.trim_end_matches('/'));
+                let stdin = std::io::stdin();
+                let mut line = String::new();
+                loop {
+                    line.clear();
+                    if stdin.read_line(&mut line)? == 0 {
+                        break;
+                    }
+                    if line.trim().is_empty() {
+                        continue;
+                    }
+                    let mut req = ureq::post(&url).set("content-type", "application/json");
+                    if let Some(t) = &token {
+                        req = req.set("authorization", &format!("Bearer {t}"));
+                    }
+                    match req.send_string(line.trim()) {
+                        Ok(resp) => {
+                            if resp.status() != 202 {
+                                println!("{}", resp.into_string()?);
+                            }
+                        }
+                        Err(ureq::Error::Status(code, resp)) => println!(
+                            "{}",
+                            resp.into_string()
+                                .unwrap_or_else(|_| format!("{{\"jsonrpc\":\"2.0\",\"error\":{{\"code\":-32000,\"message\":\"http {code}\"}},\"id\":null}}"))
+                        ),
+                        Err(e) => eprintln!("mmdb mcp: {e}"),
+                    }
+                }
+            } else {
+                let engine = Arc::new(open(std::path::Path::new(&target), mem, cache)?);
+                let _ = mmdb_ai::install(&engine);
+                mmdb_mcp::run_stdio(engine, readonly)?;
+            }
         }
         Cmd::Router { shards, listen, token } => {
             if shards.is_empty() {

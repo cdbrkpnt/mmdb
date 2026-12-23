@@ -6,10 +6,10 @@
 //! blocking pool.
 
 pub mod auth;
+pub(crate) mod docs_site;
 pub mod metrics;
 pub mod sessions;
 pub mod ui;
-pub(crate) mod docs_site;
 pub mod users;
 
 use std::collections::HashMap;
@@ -51,6 +51,8 @@ pub struct ServerOptions {
     pub leader_hint: Option<LeaderHint>,
     /// Expose `GET /metrics` (default true).
     pub metrics: Option<bool>,
+    /// Serve the Model Context Protocol endpoint at `/mcp` (default true). Readers get read-only tools.
+    pub mcp: Option<bool>,
     /// Serve the embedded web UI under `/ui/` and redirect `/` to it (default true).
     pub ui: Option<bool>,
 }
@@ -212,7 +214,11 @@ async fn auth_and_cors(State(st): State<AppState>, mut req: axum::extract::Reque
     let path = req.uri().path().to_string();
     let route = req.extensions().get::<MatchedPath>().map(|m| m.as_str().to_string()).unwrap_or_else(|| path.clone());
     let bearer = req.headers().get(header::AUTHORIZATION).and_then(|h| h.to_str().ok()).and_then(|h| h.strip_prefix("Bearer ")).map(|s| s.to_string());
-    let public = path == "/healthz" || ui::is_ui_path(&path) || path == "/docs" || path.starts_with("/docs/") || matches!(path.as_str(), "/v1/auth/status" | "/v1/auth/setup" | "/v1/auth/login");
+    let public = path == "/healthz"
+        || ui::is_ui_path(&path)
+        || path == "/docs"
+        || path.starts_with("/docs/")
+        || matches!(path.as_str(), "/v1/auth/status" | "/v1/auth/setup" | "/v1/auth/login");
     let mut caller = Caller(None);
     // A session token always identifies its user, even in development mode.
     let mut ok = false;
@@ -265,6 +271,27 @@ fn with_cors(mut resp: Response) -> Response {
 }
 
 // --------------------------------------------------------------------- routes
+
+/// MCP over HTTP: JSON-RPC bodies in, JSON-RPC out. Authentication is the
+/// server's own middleware; non-admin principals get the read-only tool set.
+async fn mcp_endpoint(State(st): State<AppState>, Extension(c): Extension<Caller>, LenientJson(body): LenientJson<J>) -> Response {
+    let readonly = match &c.0 {
+        Some(p) => !p.is_admin() && !p.roles.iter().any(|r| r == "writer"),
+        None => false, // anonymous admin in development mode, or shared token
+    };
+    let engine = st.engine.clone();
+    let out = tokio::task::spawn_blocking(move || mmdb_mcp::McpServer::new(engine, readonly).handle_message(&body)).await;
+    match out {
+        Ok(Some(v)) => Json(v).into_response(),
+        Ok(None) => StatusCode::ACCEPTED.into_response(),
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(serde_json::json!({"error": {"code": "internal", "message": e.to_string(), "status": 500}})))
+            .into_response(),
+    }
+}
+
+async fn mcp_get() -> Response {
+    (StatusCode::METHOD_NOT_ALLOWED, [(header::ALLOW, "POST")], "mmdb MCP endpoint: send JSON-RPC 2.0 requests with POST").into_response()
+}
 
 async fn healthz() -> Json<J> {
     Json(j!({"ok": true, "version": VERSION}))
@@ -787,6 +814,9 @@ pub fn router(engine: Arc<Engine>, opts: ServerOptions) -> Router {
     if opts.ui.unwrap_or(true) {
         r = r.merge(ui::routes());
         r = r.merge(docs_site::routes());
+    }
+    if opts.mcp.unwrap_or(true) {
+        r = r.route("/mcp", post(mcp_endpoint).get(mcp_get));
     }
     r.route("/v1/stats", get(stats))
         .route("/v1/auth/status", get(auth_status))

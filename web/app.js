@@ -219,7 +219,7 @@ addEventListener("keydown", (e) => {
   if (e.key === "?") { showHelp(); return; }
   if (e.key === "t") { cycleMode(); return; }
   if (e.key === "g") { chord = Date.now(); return; }
-  if (chord && Date.now() - chord < 1500) { const map = { h: "home", c: "collections", d: "documents", q: "query", i: "indexes", s: "sync", u: "users" }; if (map[e.key]) navigate(map[e.key]); chord = null; }
+  if (chord && Date.now() - chord < 1500) { const map = { h: "home", c: "collections", d: "documents", q: "query", i: "indexes", s: "sync", u: "users", a: "ask", m: "memory" }; if (map[e.key]) navigate(map[e.key]); chord = null; }
 });
 $("palette-btn").addEventListener("click", openPalette);
 $("help-btn").addEventListener("click", showHelp);

@@ -27,6 +27,29 @@ What makes it different:
 | **Sync-native**           | A collection can be `mergeable`: documents become CRDTs, embedded replicas work offline and converge when they reconnect. One engine from phone to server. |
 | **Compute near data**     | WASM functions run as pipeline stages, triggers and change-stream consumers inside the sandbox. |
 
+## Agentic capabilities
+
+mmdb is built to be used by agents as much as by people:
+
+- **MCP server** at `POST /mcp` on every server (and `mmdb mcp <store>` over stdio):
+  19 tools covering databases, collections and their shapes, find, aggregate,
+  hybrid search, insert, update, delete, history, key-value, memory and stats.
+  Readers get the read-only tool set. Add it to Claude Code with
+  `claude mcp add --transport http mmdb http://127.0.0.1:7777/mcp`.
+- **Ask**: `{"ask": "which customers spent most last week?", "db": "shop"}` has
+  Claude write and run the queries (read-only by default), and returns the
+  answer with every request it ran. Credentials:
+  `ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart`
+- **Embeddings on write**: a collection created with
+  `embed: {paths: ["body"], into: "embedding"}` vectorises documents in the
+  background; `$knn` and `$search` accept plain text queries and embed them
+  with the same provider. A local embedder works offline; Voyage or any
+  OpenAI-compatible endpoint plugs in through environment variables.
+- **Agent memory**: `remember`, `recall` (hybrid similarity, text and
+  recency) and `forget`, per database.
+- **Webhook triggers**: `createTrigger` with a `webhook` URL posts every
+  matching change so external agents can react.
+
 ## Databases and users
 
 Collections live in databases: `shop.orders` is collection `orders` in

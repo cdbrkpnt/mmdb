@@ -10,6 +10,8 @@ members = [
   "crates/mmdb-mongo",
   "crates/mmdb-repl",
   "crates/mmdb-bench",
+  "crates/mmdb-mcp",
+  "crates/mmdb-ai",
 ]
 
 [workspace.package]

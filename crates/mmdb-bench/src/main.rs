@@ -471,7 +471,14 @@ fn run_core(db: &mut dyn Db, scale: f64, only: &dyn Fn(&str) -> bool, writes_onl
             }
         }
         h.finish();
-        out.push(row(&format!("W2 point read by _id ({} random)", k(n)), &sys, &mode, n, &h, &format!("{hits} hits; data still in the write buffer (memtable / WAL)")));
+        out.push(row(
+            &format!("W2 point read by _id ({} random)", k(n)),
+            &sys,
+            &mode,
+            n,
+            &h,
+            &format!("{hits} hits; data still in the write buffer (memtable / WAL)"),
+        ));
         // same reads after forcing data to disk: mmdb reads segment blocks, SQLite reads its B-tree pages
         db.flush_to_disk()?;
         let n2 = (n / 5).max(100);
@@ -484,7 +491,14 @@ fn run_core(db: &mut dyn Db, scale: f64, only: &dyn Fn(&str) -> bool, writes_onl
             h.time(|| db.get(id))?;
         }
         h.finish();
-        out.push(row(&format!("W2b point read by _id after flush to disk ({} random)", k(n2)), &sys, &mode, n2, &h, "mmdb: segment files + block cache; SQLite: checkpointed B-tree + page cache"));
+        out.push(row(
+            &format!("W2b point read by _id after flush to disk ({} random)", k(n2)),
+            &sys,
+            &mode,
+            n2,
+            &h,
+            "mmdb: segment files + block cache; SQLite: checkpointed B-tree + page cache",
+        ));
     }
     eprintln!("    starting w3");
     // W3 filtered without / with index
@@ -574,7 +588,11 @@ fn run_core(db: &mut dyn Db, scale: f64, only: &dyn Fn(&str) -> bool, writes_onl
             &mode,
             nq,
             &h,
-            &format!("{} docs indexed in {build_ms} ms incl. insert; {:.1} hits/query avg; quoted phrase; index read from disk", k(n_text), total as f64 / nq as f64),
+            &format!(
+                "{} docs indexed in {build_ms} ms incl. insert; {:.1} hits/query avg; quoted phrase; index read from disk",
+                k(n_text),
+                total as f64 / nq as f64
+            ),
         ));
     }
     Ok(())

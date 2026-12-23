@@ -56,6 +56,27 @@ impl TimeseriesSpec {
     }
 }
 
+/// Automatic embedding of text fields into a vector field, maintained by
+/// the background embedding runner (`ai::start_embedding_runner`).
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct EmbedSpec {
+    /// Paths whose text is concatenated and embedded.
+    pub paths: Vec<String>,
+    /// Path that receives the vector (default "embedding").
+    #[serde(default = "default_embed_into")]
+    pub into: String,
+    /// Provider name; "default" uses the engine's configured provider.
+    #[serde(default = "default_embed_provider")]
+    pub provider: String,
+}
+
+pub fn default_embed_into() -> String {
+    "embedding".into()
+}
+pub fn default_embed_provider() -> String {
+    "default".into()
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct CollectionMeta {
     pub id: u32,
@@ -76,6 +97,9 @@ pub struct CollectionMeta {
     /// Present for time-series collections.
     #[serde(default)]
     pub timeseries: Option<TimeseriesSpec>,
+    /// Automatic embeddings of text paths into a vector field.
+    #[serde(default)]
+    pub embed: Option<EmbedSpec>,
     #[serde(default)]
     pub created_ns: i64,
 }

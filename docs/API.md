@@ -243,9 +243,10 @@ See section 12 for the operation wire format and the protocol.
 | `{"dropFunction": name}` | `{"ok": true}` |
 | `{"listFunctions": true}` | `{"functions": [...]}` |
 | `{"callFunction": name, "input": value}` | `{"output": value}` |
-| `{"createTrigger": name, "collection": coll, "function": fn, "on": ["insert","update","delete"]}` | `{"trigger": {...}}`; empty `on` means every operation |
+| `{"createTrigger": name, "collection": coll, "function": fn | "webhook": "https://...", "on": ["insert","update","delete"]}` | `{"trigger": {...}}`; empty `on` means every operation; a webhook trigger POSTs `{trigger, collection, id, op, doc, ts}` as JSON with a 5 s timeout and one retry (section 13) |
 | `{"dropTrigger": name}` / `{"listTriggers": true}` | `{"ok": true}` / `{"triggers": [...]}` |
 | `{"runTriggers": true, "since": ts}` | `{"last": ts, "fired": n}`: runs triggers for changes after `since` (the server does this continuously with `--triggers`) |
+| `{"runEmbeddings": true, "since": ts}` | `{"last": ts, "embedded": n}`: embeds changed documents of `embed` collections (section 17; the server runs this continuously) |
 
 Concurrency: snapshot isolation detects write-write conflicts on documents
 of non-mergeable collections and on catalog entries; serializable
@@ -458,6 +459,7 @@ Example (hybrid retrieval, graph reach, time series in one pipeline):
 | `ttl` | `{"path": "createdAt", "after": "30d"}`: documents expire `after` the timestamp at `path`; removed by maintenance | none |
 | `mergeable` | `true` makes documents CRDTs that take part in sync (section 12) | `false` |
 | `timeseries` | `{"timeField": "ts", "metaField": "tags", "granularity": "seconds" \| "minutes" \| "hours", "retention": "30d"}` makes a time-series collection (section 8.3) | none |
+| `embed` | `{"paths": ["title", "body"], "into": "embedding", "provider": "default"}`: the embedding runner keeps a vector of the text at `paths` in `into`, and a cosine HNSW index on `into` is created with the collection (section 17) | none |
 
 ### 8.3 Time-series collections
 
@@ -826,6 +828,7 @@ Where functions run:
 - `{"callFunction": name, "input": v}` → `{"output": v'}`.
 - `{"$fn": {"name", "input", "as"}}` pipeline stage, once per document
   (section 7).
+- Webhook triggers: `{"createTrigger": name, "collection": coll, "webhook": "https://host/hook", "on": ["insert"]}` POSTs each change as JSON (`{trigger, collection, id, op, doc, ts}`), 5 s timeout, one retry; failures are logged and never block writes. A trigger has a `function` or a `webhook`.
 - Triggers: `createTrigger` binds a function to a collection and
   operations. The server's trigger runner (`serve --triggers`, default on)
   follows the change log and calls the function with
@@ -950,3 +953,66 @@ upserts whose filter has no `_id`, and in-router pipeline stages that need
 a base collection (`$lookup`, `$graphLookup`, `$traverse`, `$search`,
 `$knn`, `$geoNear`, `$out`, `$merge`, `$fn`). Routing is by `_id` only
 (no secondary-key placement) and fan-out is sequential.
+
+## 17. AI: ask, embeddings, memory
+
+The engine calls an **AI provider** (trait `mmdb_core::ai::AiProvider`, installed
+with `Engine::set_ai`) for embeddings and natural-language questions. The
+`mmdb-ai` crate supplies it; the server installs it at start-up (`serve --ai`,
+on by default). `{"stats": true}` reports `ai: {askProvider, embedProvider,
+dims, askAvailable}`.
+
+### 17.1 Credentials and environment
+
+`ask` runs on Claude through the official Anthropic SDK. Credentials: run
+`ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart`
+before starting the server. Without credentials everything else still works
+and `ask` returns `unsupported` with that instruction.
+
+| Variable | Meaning |
+|---|---|
+| `ANTHROPIC_API_KEY` | API key for `ask` (or sign in with `ant auth login`) |
+| `MMDB_ASK_MODEL` | Model for `ask`, default `claude-opus-5-6` |
+| `MMDB_ASK_EFFORT` | `low` \| `medium` (default) \| `high` \| `xhigh` \| `max` |
+| `MMDB_ASK_STREAM` | `0` disables streaming responses (default on) |
+| `MMDB_EMBED_PROVIDER` | `local` \| `voyage` \| `openai`; default: `voyage` when `VOYAGE_API_KEY` is set, `openai` when `MMDB_EMBED_URL` is set, else `local` |
+| `VOYAGE_API_KEY` | Voyage AI key; model `voyage-3-large` or `MMDB_EMBED_MODEL` |
+| `MMDB_EMBED_URL` | Base URL of an OpenAI-compatible API (e.g. `https://api.openai.com/v1` or a local server); `MMDB_EMBED_API_KEY`, `MMDB_EMBED_MODEL` |
+
+The local embedder (`local-hash-256`) hashes unigrams and bigrams into 256
+dimensions: deterministic, offline, adequate for recall over an agent's own
+notes; use a model-backed provider for semantic quality.
+
+### 17.2 Ask
+
+`{"ask": "which customers spent most last week?", "db": "shop", "collections": ["orders"]?, "maxSteps": 6?, "readonly": true?, "asOf": "<rfc3339>"?}`
+→ `{"answer": "...", "steps": [{"request": {...}, "result": {...}, "elapsedMs": n}], "model": "...", "usage": {"inputTokens": n, "outputTokens": n}}`.
+
+The model sees the shapes and indexes of the database's collections and
+three tools: `list_collections`, `describe_collection` and `run_request`
+(one mmdb request document). Every request it ran is returned in `steps`
+with a result summary, so the answer is auditable. In readonly mode (the
+default) mutating ops (`insert`, `update`, `delete`, `put`, DDL, …) are
+refused; `asOf` pins every read to an instant. Requests use adaptive
+thinking, medium effort, streaming, and server-side refusal fallbacks; a
+refusal surfaces as an error, a cut-off answer is marked as such.
+
+### 17.3 Embeddings and `embed` collections
+
+- `{"embed": ["text", ...]}` → `{"vectors": [{"$vector": [...]}], "dims": n, "provider": "..."}`.
+- Collection option `embed` (section 8.1): the **embedding runner** follows the
+  change log; for each insert or update of such a collection it concatenates
+  the text at `paths`, hashes it into `_embedHash`, and when the hash changed
+  writes the vector into `into` with a `$set` that does not retrigger itself.
+  `{"runEmbeddings": true, "since": 0}` runs one pass by hand. Query the
+  vectors with `$knn`/`$search` on the `into` path.
+
+### 17.4 Agent memory
+
+Memories live in `<db>.memories` (`{_id, text, metadata, embedding, createdAt}`).
+
+| Request | Result |
+|---|---|
+| `{"remember": {"text": "...", "metadata": {...}?, "id": ...?}, "db": "agent"}` (or `"remember": "text"`) | `{"id": ...}`; embeds the text when a provider exists and creates a vector index on first use |
+| `{"recall": {"query": "...", "k": 10?, "filter": {...}?, "recency": "30d"?}, "db": "agent"}` (or `"recall": "text"`) | `{"memories": [{"_id", "text", "metadata", "createdAt", "score"}]}`; vector k-NN (or text search without a provider) fused with recency: `0.8 * similarity + 0.2 * 0.5^(age / halfLife)` |
+| `{"forget": {"id": ...}}` or `{"forget": {"filter": {...}}}` with `"db"` | `{"forgotten": n}` |

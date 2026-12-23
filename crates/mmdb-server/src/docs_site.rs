@@ -48,8 +48,12 @@ async fn docs_file(Path(rest): Path<String>) -> Response {
 
 fn serve(path: &str) -> Response {
     match lookup(path) {
-        Some((ct, bytes)) => ([(header::CONTENT_TYPE, ct), (header::CACHE_CONTROL, "no-cache"), (header::X_CONTENT_TYPE_OPTIONS, "nosniff")], Body::from(bytes)).into_response(),
-        None if DOCS_ASSETS.is_empty() => (StatusCode::NOT_FOUND, "documentation site not built into this binary (run scripts/build-docs.mjs and rebuild)").into_response(),
+        Some((ct, bytes)) => {
+            ([(header::CONTENT_TYPE, ct), (header::CACHE_CONTROL, "no-cache"), (header::X_CONTENT_TYPE_OPTIONS, "nosniff")], Body::from(bytes)).into_response()
+        }
+        None if DOCS_ASSETS.is_empty() => {
+            (StatusCode::NOT_FOUND, "documentation site not built into this binary (run scripts/build-docs.mjs and rebuild)").into_response()
+        }
         None => (StatusCode::NOT_FOUND, "no such documentation page").into_response(),
     }
 }

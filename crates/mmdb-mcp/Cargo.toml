@@ -1,0 +1,18 @@
+[package]
+name = "mmdb-mcp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Model Context Protocol server for mmdb: lets agents use the database as a tool set"
+
+[dependencies]
+mmdb-core = { path = "../mmdb-core" }
+mmdb-types = { path = "../mmdb-types" }
+serde_json = { workspace = true }
+anyhow = { workspace = true }
+tokio = { workspace = true }
+axum = { workspace = true }
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
+http-body-util = "0.1"

@@ -10,6 +10,7 @@ trap 'pkill -f "mmdb serve $WORK/" 2>/dev/null || true; rm -rf "$WORK"' EXIT
 echo "== build"
 cargo build --workspace 2>&1 | tail -1
 echo "== tests"
+if [ -n "${SKIP_TESTS:-}" ]; then echo "skipped (SKIP_TESTS set)"; else
 # Raft cluster tests are timing sensitive; run them on their own after the rest, with one retry.
 cargo test --workspace --exclude mmdb-repl --exclude mmdb-bench 2>&1 | grep -E "^test result" | sort | uniq -c
 for attempt in 1 2; do
@@ -17,6 +18,7 @@ for attempt in 1 2; do
     echo "raft cluster tests: attempt $attempt failed"; [ "$attempt" = 2 ] && exit 1
   else echo "raft cluster tests: ok"; break; fi
 done
+fi
 
 MMDB=./target/debug/mmdb
 echo "== server"
@@ -76,6 +78,16 @@ curl -sf -XPOST "http://127.0.0.1:$PORT/v1/db" -H 'content-type: application/jso
 curl -sf -XPOST "http://127.0.0.1:$PORT/v1/db" -H 'content-type: application/json' -d '{"aggregate":"users","pipeline":[{"$fn":{"name":"echo","input":{"n":"$name"},"as":"out"}},{"$sort":{"_id":1}},{"$limit":1}]}' | grep -q '"out":{"n":"Ada"}' && echo "wasm \$fn stage ok"
 curl -sf -XPOST "http://127.0.0.1:$PORT/v1/db" -H 'content-type: application/json' -d '{"createTrigger":"t1","collection":"users","function":"echo","on":["insert"]}' >/dev/null && echo "trigger registered"
 
+echo "== agentic: MCP, memory, auto-embeddings"
+curl -sf -XPOST "http://127.0.0.1:$PORT/mcp" -H 'content-type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | grep -q '"describe_collection"' && echo "mcp tools listed"
+curl -sf -XPOST "http://127.0.0.1:$PORT/mcp" -H 'content-type: application/json' -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"count","arguments":{"db":"default","collection":"users"}}}' | grep -q '"count"' && echo "mcp tool call ok"
+curl -sf -XPOST "http://127.0.0.1:$PORT/v1/db" -d '{"remember":{"text":"Acme prefers invoices on the first of the month","metadata":{"topic":"billing"}}}' >/dev/null
+curl -sf -XPOST "http://127.0.0.1:$PORT/v1/db" -d '{"recall":{"query":"when does acme want invoices","k":1}}' | grep -q 'invoices' && echo "memory recall ok"
+curl -sf -XPOST "http://127.0.0.1:$PORT/v1/db" -d '{"createCollection":"embedded_notes","options":{"embed":{"paths":["body"],"into":"embedding"}}}' >/dev/null
+curl -sf -XPOST "http://127.0.0.1:$PORT/v1/db" -d '{"insert":"embedded_notes","docs":[{"_id":"n1","body":"quarterly revenue report"},{"_id":"n2","body":"sourdough bread recipe"}]}' >/dev/null
+sleep 2
+curl -sf -XPOST "http://127.0.0.1:$PORT/v1/db" -d '{"aggregate":"embedded_notes","pipeline":[{"$knn":{"path":"embedding","query":"revenue","k":1}}]}' | grep -q '"n1"' && echo "auto-embedding + text k-NN ok"
+curl -s -XPOST "http://127.0.0.1:$PORT/v1/db" -d '{"ask":"how many users are there?"}' | grep -qE 'answer|credential' && echo "ask endpoint reachable (answers when Anthropic credentials are configured)"
 echo "== metrics"
 curl -sf "http://127.0.0.1:$PORT/metrics" | grep -c "^mmdb_" | xargs -I{} echo "{} metric lines"
 

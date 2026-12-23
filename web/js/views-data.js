@@ -53,7 +53,7 @@ views.collections = (root) => {
       formatNumber(c.count ?? "?"),
       kindChip(c),
       el("span", { class: "mono" }, c.history_ns ? humanNs(c.history_ns) : "off"),
-      el("span", { class: "row tight" }, c.validation ? chip("schema", "warn") : null, c.ttl ? chip(`ttl ${c.ttl.path}`, "warn") : null, c.timeseries ? chip(`${c.timeseries.time_field || c.timeseries.timeField} / ${c.timeseries.granularity}`) : null),
+      el("span", { class: "row tight" }, c.validation ? chip("schema", "warn") : null, c.ttl ? chip(`ttl ${c.ttl.path}`, "warn") : null, c.timeseries ? chip(`${c.timeseries.time_field || c.timeseries.timeField} / ${c.timeseries.granularity}`) : null, c.embed ? chip(`embed ${(c.embed.paths || []).join(",")} → ${c.embed.into || "embedding"}`, "ok") : null),
       el("div", { class: "row tight" },
         btn("Browse", () => { localStorage.setItem("mmdb-ui-coll", c.short); navigate("documents"); }, { size: "small" }),
         btn("Shapes", () => showShapes(c.short), { size: "small" }),
@@ -89,11 +89,14 @@ views.collections = (root) => {
     const tsField = el("input", { id: "cc-ts-field", value: "ts" }); const tsMeta = el("input", { id: "cc-ts-meta", placeholder: "sensor (optional)" });
     const tsGran = el("select", { id: "cc-ts-gran" }, ["seconds", "minutes", "hours"].map((g) => el("option", { value: g }, g))); const tsRet = el("input", { id: "cc-ts-ret", placeholder: "90d (optional)" });
     const schema = jsonEditor({ id: "cc-schema", rows: 5, placeholder: '{"type":"object","required":["name"],"properties":{"name":{"type":"string"}}}' });
+    const emPaths = el("input", { id: "cc-embed-paths", placeholder: "title, body" }); const emInto = el("input", { id: "cc-embed-into", value: "embedding" });
+    const emProv = el("select", { id: "cc-embed-provider" }, ["default", "local", "voyage", "openai"].map((v) => el("option", { value: v }, v)));
     const err = el("div");
     const body = el("div", { class: "stack" },
       el("div", { class: "grid-2" }, field("Name", name), field("Key mode", key), field("History window", history, "time travel retention"), toggle("Mergeable: documents are CRDTs and sync offline", mergeable)),
       el("details", {}, el("summary", {}, "Expiry (TTL)"), el("div", { class: "grid-2" }, field("Timestamp path", ttlPath), field("Expire after", ttlAfter))),
       el("details", {}, el("summary", {}, "Time series"), el("div", { class: "grid-2" }, toggle("Time-series collection", tsOn), field("Time field", tsField), field("Meta field", tsMeta), field("Granularity", tsGran), field("Retention", tsRet))),
+      el("details", {}, el("summary", {}, "Auto-embeddings (AI)"), el("div", { class: "stack" }, el("p", { class: "muted" }, "Text at these paths is embedded by the server's embedding provider after every insert or update and written into the vector field; a vector index on it is created automatically."), el("div", { class: "grid-3" }, field("Text paths", emPaths, "comma separated"), field("Vector field", emInto), field("Provider", emProv)))),
       el("details", {}, el("summary", {}, "Validation (JSON Schema)"), schema.el), err);
     openModal("Create collection", body, [btn("Cancel", closeModal), btn("Create", async () => {
       try {
@@ -103,6 +106,7 @@ views.collections = (root) => {
         if (ttlPath.value.trim()) options.ttl = { path: ttlPath.value.trim(), after: ttlAfter.value.trim() || "30d" };
         if (tsOn.checked) { options.timeseries = { timeField: tsField.value.trim() || "ts", granularity: tsGran.value }; if (tsMeta.value.trim()) options.timeseries.metaField = tsMeta.value.trim(); if (tsRet.value.trim()) options.timeseries.retention = tsRet.value.trim(); }
         const v = schema.parse("Validation schema"); if (v) options.validation = v;
+        if (emPaths.value.trim()) { options.embed = { paths: emPaths.value.split(",").map((x) => x.trim()).filter(Boolean), into: emInto.value.trim() || "embedding" }; if (emProv.value !== "default") options.embed.provider = emProv.value; }
         await call({ createCollection: name.value.trim(), options });
         toast(`Created ${name.value.trim()}`); closeModal(); refresh();
       } catch (e) { setStatus(err, errorBox(e)); }
@@ -192,7 +196,9 @@ const HISTORY_KEY = "mmdb-ui-query-history";
 
 views.query = (root) => {
   root.appendChild(el("div", { class: "page-head" }, el("div", {}, el("h1", {}, "Query"), el("p", { class: "lede" }, "Send any request document to the current database. Templates cover the common operations; the stage picker inserts snippets for every pipeline stage, including hybrid search, graph traversal, vector k-NN, time buckets and WASM functions. Ctrl+Enter runs."))));
-  const editor = jsonEditor({ id: "q-editor", value: TEMPLATES.find, rows: 14, onRun: () => run() });
+  // A request handed over from another view (for example a query the Ask model ran) opens here once.
+  const draft = localStorage.getItem("mmdb-ui-query-draft"); if (draft) localStorage.removeItem("mmdb-ui-query-draft");
+  const editor = jsonEditor({ id: "q-editor", value: draft || TEMPLATES.find, rows: 14, onRun: () => run() });
   const tsel = el("select", { id: "q-template", "aria-label": "Template" }, el("option", { value: "" }, "Templates"), Object.keys(TEMPLATES).map((k) => el("option", { value: k }, k)));
   tsel.addEventListener("change", () => { if (tsel.value) editor.value = TEMPLATES[tsel.value]; tsel.value = ""; });
   const ssel = el("select", { id: "q-stage", "aria-label": "Insert pipeline stage" }, el("option", { value: "" }, "Insert stage"), Object.keys(STAGES).map((k) => el("option", { value: k }, k)));

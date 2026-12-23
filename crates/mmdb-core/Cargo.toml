@@ -16,6 +16,7 @@ hex = { workspace = true }
 blake3 = { workspace = true }
 regex-lite = "0.1"
 wasmi = { version = "0.40", default-features = false, features = ["std"] }
+ureq = { workspace = true }
 
 [dev-dependencies]
 base64 = { workspace = true }

@@ -293,6 +293,12 @@ fn op_name(m: &Document) -> Result<&str> {
         "dropTrigger",
         "listTriggers",
         "runTriggers",
+        "runEmbeddings",
+        "ask",
+        "embed",
+        "remember",
+        "recall",
+        "forget",
     ];
     for k in KNOWN {
         if m.contains_key(*k) {
@@ -323,6 +329,7 @@ fn ensure_kv_collection(engine: &Engine, name: &str) -> Result<CollectionMeta> {
                 ttl: Some(TtlSpec { path: "_expires".into(), after_ns: 0 }),
                 mergeable: false,
                 timeseries: None,
+                embed: None,
             }) {
                 Ok(c) => Ok(c),
                 Err(EngineError::CollectionExists(_)) => engine.resolve_collection(name),
@@ -687,11 +694,94 @@ fn execute_admin(engine: &Engine, m: &Document, op: &str) -> Result<Value> {
         "createTrigger" => {
             let name = str_of(m, "createTrigger")?;
             let coll = str_of(m, "collection")?;
-            let func = str_of(m, "function")?;
+            let func = opt_str(m, "function");
+            let webhook = opt_str(m, "webhook");
             let on: Vec<String> =
                 m.get("on").and_then(|o| o.as_array()).map(|a| a.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect()).unwrap_or_default();
-            let meta = engine.create_trigger(name, coll, func, on)?;
+            let meta = engine.create_trigger(name, coll, func, webhook, on)?;
             Ok(result(vec![("trigger", serde_to_value(&meta)?)]))
+        }
+        "runEmbeddings" => {
+            let since = m.get("since").and_then(|s| s.as_i64()).unwrap_or(0).max(0) as u64;
+            let (last, embedded) = engine.run_embeddings_since(since, 10_000)?;
+            Ok(result(vec![("last", Value::Int(last as i64)), ("embedded", Value::Int(embedded as i64))]))
+        }
+        "ask" => {
+            let question = str_of(m, "ask")?;
+            let provider = engine.ai().ok_or_else(|| {
+                EngineError::Unsupported("no AI provider is configured: start the server with the AI feature on (see docs/API.md, section AI)".into())
+            })?;
+            if !provider.ask_available() {
+                return Err(EngineError::Unsupported(
+                    "ask needs Anthropic credentials: run `ant auth login` or set ANTHROPIC_API_KEY, then restart the server".into(),
+                ));
+            }
+            let db = opt_str(m, "db").unwrap_or(crate::catalog::DEFAULT_DB).to_string();
+            let opts = crate::ai::AskOptions {
+                max_steps: usize_of(m, "maxSteps")?.unwrap_or(6).clamp(1, 20),
+                readonly: m.get("readonly").map(|v| v.truthy()).unwrap_or(true),
+                collections: m.get("collections").and_then(|c| c.as_array()).map(|a| a.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect()),
+                as_of: as_of_nanos(m)?,
+            };
+            Ok(provider.ask(engine, &db, question, &opts)?.to_value())
+        }
+        "embed" => {
+            let texts: Vec<String> = match m.get("embed") {
+                Some(Value::Array(a)) => a.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect(),
+                Some(Value::Text(t)) => vec![t.clone()],
+                _ => return Err(EngineError::bad("embed takes a string or an array of strings")),
+            };
+            let (vectors, dims, provider) = engine.embed_texts(&texts)?;
+            Ok(result(vec![
+                ("vectors", Value::Array(vectors.into_iter().map(Value::Vector).collect())),
+                ("dims", Value::Int(dims as i64)),
+                ("provider", Value::Text(provider)),
+            ]))
+        }
+        "remember" => {
+            let db = opt_str(m, "db").unwrap_or(crate::catalog::DEFAULT_DB).to_string();
+            let (text, metadata, id) = match m.get("remember") {
+                Some(Value::Text(t)) => (t.clone(), None, None),
+                Some(Value::Map(r)) => (
+                    r.get("text").and_then(|t| t.as_str()).ok_or_else(|| EngineError::bad("remember.text is required"))?.to_string(),
+                    r.get("metadata").and_then(|v| v.as_map().cloned()),
+                    r.get("id").cloned(),
+                ),
+                _ => return Err(EngineError::bad("remember takes a string or {text, metadata?, id?}")),
+            };
+            let id = engine.remember(&db, &text, metadata, id)?;
+            Ok(result(vec![("id", id)]))
+        }
+        "recall" => {
+            let db = opt_str(m, "db").unwrap_or(crate::catalog::DEFAULT_DB).to_string();
+            let (query, k, filter, half_life) = match m.get("recall") {
+                Some(Value::Text(q)) => (q.clone(), 10usize, None, crate::ai::DEFAULT_RECENCY_HALF_LIFE_NS),
+                Some(Value::Map(r)) => (
+                    r.get("query").and_then(|t| t.as_str()).ok_or_else(|| EngineError::bad("recall.query is required"))?.to_string(),
+                    r.get("k").and_then(|v| v.as_i64()).unwrap_or(10).clamp(1, 200) as usize,
+                    r.get("filter").and_then(|v| v.as_map().cloned()),
+                    match r.get("recency") {
+                        Some(Value::Text(d)) => mmdb_types::time::parse_duration(d)?,
+                        Some(Value::Duration(d)) => *d,
+                        _ => crate::ai::DEFAULT_RECENCY_HALF_LIFE_NS,
+                    },
+                ),
+                _ => return Err(EngineError::bad("recall takes a string or {query, k?, filter?, recency?}")),
+            };
+            let memories = engine.recall(&db, &query, k, filter.as_ref(), half_life)?;
+            Ok(result(vec![("memories", docs_value(memories))]))
+        }
+        "forget" => {
+            let db = opt_str(m, "db").unwrap_or(crate::catalog::DEFAULT_DB).to_string();
+            let (id, filter) = match m.get("forget") {
+                Some(Value::Map(r)) if r.contains_key("id") || r.contains_key("filter") => {
+                    (r.get("id").cloned(), r.get("filter").and_then(|v| v.as_map().cloned()))
+                }
+                Some(other @ (Value::Text(_) | Value::Int(_))) => (Some(other.clone()), None),
+                _ => return Err(EngineError::bad("forget takes an id or {id} or {filter}")),
+            };
+            let n = engine.forget(&db, id.as_ref(), filter.as_ref())?;
+            Ok(result(vec![("forgotten", Value::Int(n as i64))]))
         }
         "dropTrigger" => {
             engine.drop_trigger(str_of(m, "dropTrigger")?)?;

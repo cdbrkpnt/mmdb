@@ -80,6 +80,19 @@ Every operation is a JSON document whose first recognised key names the operatio
 | `{"createTrigger": name, "collection", "function", "on"}` | `{"trigger"}` |
 | `{"dropTrigger": name}` / `{"listTriggers": true}` / `{"runTriggers": true, "since"}` | `{"ok"}` / `{"triggers"}` / `{"last", "fired"}` |
 
+## AI and agents
+
+| Request | Response |
+|---------|----------|
+| `{"ask": question, "db", "collections"?, "maxSteps"? (6), "readonly"? (true), "asOf"?}` | `{"answer", "steps": [{"request", "result_summary", "elapsed_ms"}], "model", "usage"}` |
+| `{"embed": [text, ...]}` | `{"vectors", "dims", "provider"}` |
+| `{"remember": {"text", "metadata"?, "id"?}, "db"}` | `{"id"}` (stored in `<db>.memories`) |
+| `{"recall": {"query", "k"? (10), "filter"?, "recency"? ("30d")}, "db"}` | `{"memories": [{"_id", "text", "metadata", "createdAt", "score"}]}` |
+| `{"forget": {"id"} \| {"filter"}, "db"}` | `{"deleted"}` |
+| `{"createTrigger": name, "collection", "webhook": url, "on"}` | `{"trigger"}` (webhook alternative to `function`) |
+
+Collection option `embed: {paths, into, provider?}` keeps a vector field current; see [Embeddings](../guides/embeddings.html). These operations need the AI crate and a configured provider; without one they fail with `unsupported`.
+
 ## Transactions and administration
 
 | Request | Response |
