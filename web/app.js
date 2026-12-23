@@ -40,7 +40,12 @@ function route() {
   main.focus({ preventScroll: true });
 }
 addEventListener("hashchange", route);
-addEventListener("mmdb:db", () => { if (currentRoot) currentRoot.dispatchEvent(new Event("db-changed")); renderDbSelect(); });
+addEventListener("mmdb:db", () => {
+  renderDbSelect();
+  // Every view is scoped to the selected database: rebuild it rather than
+  // trusting each view to listen for the change.
+  if (currentRoot && !document.getElementById("auth-overlay")?.classList.contains("open")) route();
+});
 
 // ------------------------------------------------------------ database selector
 

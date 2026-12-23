@@ -1,5 +1,13 @@
 # mmdb — the NoSQL engine that stores everything and forgets nothing
 
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![Rust](https://img.shields.io/badge/rust-1.98%2B-orange.svg)](https://www.rust-lang.org)
+[![Docs](https://img.shields.io/badge/docs-cdbrkpnt.github.io%2Fmmdb--docs-0d6e6e.svg)](https://cdbrkpnt.github.io/mmdb-docs/)
+[![Benchmarks](https://img.shields.io/badge/benchmarks-vs%20SQLite-6f42c1.svg)](https://cdbrkpnt.github.io/mmdb-docs/comparison.html)
+[![Binary](https://img.shields.io/badge/binary-10%20MB%2C%20one%20file-success.svg)](#quickstart)
+
+![mmdb console dashboard](docs/images/console-dashboard.jpg)
+
 mmdb is a single-binary, embeddable NoSQL database. Documents are the
 native unit. Key-value, time-series, graph, vector, full-text, geospatial
 and blob data are all expressed as documents and queried through one
@@ -99,6 +107,8 @@ operations, reference, architecture, benchmarks). It is generated from
 in the binary at build time.
 
 ## Web console
+
+![Documents view with time travel](docs/images/console-documents.jpg)
 
 Every server ships a browser console at `http://host:7777/ui/` (disable with
 `serve --no-ui`). First visit creates the administrator; then sign in, pick a
