@@ -1,0 +1,23 @@
+{
+  "name": "@mmdb/client",
+  "version": "0.1.0",
+  "description": "mmdb client: REST access plus an offline-first CRDT store that syncs",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist",
+    "src",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "check": "tsc -p tsconfig.json --noEmit",
+    "test": "node --experimental-transform-types --no-warnings test/local-query.mts",
+    "test:e2e": "node --experimental-transform-types --no-warnings test/e2e.mts"
+  },
+  "license": "Apache-2.0",
+  "devDependencies": {
+    "typescript": "^5.4.0"
+  }
+}

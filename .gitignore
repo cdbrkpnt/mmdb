@@ -1,0 +1,8 @@
+/target
+**/node_modules
+*.mmdb/
+/tmp
+/dist
+/data
+/data-server.log
+/scripts/dev-credentials.example.json

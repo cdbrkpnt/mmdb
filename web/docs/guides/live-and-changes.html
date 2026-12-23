@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live pipelines and change streams | mmdb docs</title>
+<meta name="claude:search" content="The mmdb documentation site: getting started, concepts, guides with curl, CLI and JavaScript tabs, operations, reference, architecture and benchmarks for the mmdb multi-model NoSQL database. Readers browse the sidebar, search pages and copy code samples. It looks like a typical product documentation site.">
+<meta name="description" content="Tail committed changes, or subscribe to a query and receive deltas as results change.">
+<link rel="stylesheet" href="../docs.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script>try{var t=localStorage.getItem("mmdb-docs-theme");if(t&&t!=="system")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header class="topbar">
+  <button type="button" class="menu-btn" id="menu-btn" aria-label="Open navigation" aria-expanded="false"><span></span><span></span><span></span></button>
+  <a class="brand" href="../index.html"><span class="brand-mark">mmdb</span><span class="brand-sub">docs</span></a>
+  <div class="search" id="search">
+    <input id="search-input" type="search" placeholder="Search docs (press / to focus)" aria-label="Search documentation" autocomplete="off">
+    <div class="search-results" id="search-results" role="listbox" hidden></div>
+  </div>
+  <div class="topbar-right">
+    <a class="top-link" href="../../ui/">Console</a>
+    <a class="top-link" href="../reference/http-api.html">API</a>
+    <button type="button" class="theme-btn" id="theme-btn" aria-label="Switch theme" title="Theme: system">Theme</button>
+  </div>
+</header>
+<div class="layout">
+  <nav class="sidebar" id="sidebar" aria-label="Documentation">
+    <div class="sidebar-inner">
+      <div class="version">v0.2 · 2026-12-22</div>
+      <details class="nav-section"><summary>Introduction</summary><ul><li><a href="../introduction/overview.html">What is mmdb</a></li><li><a href="../introduction/when-to-use.html">When to use mmdb</a></li><li><a href="../introduction/features.html">Feature overview</a></li><li><a href="../introduction/comparison.html">Comparison with other databases</a></li></ul></details><details class="nav-section"><summary>Getting started</summary><ul><li><a href="../getting-started/install.html">Install and build</a></li><li><a href="../getting-started/first-server.html">Start a server</a></li><li><a href="../getting-started/first-documents.html">Your first documents</a></li><li><a href="../getting-started/cli.html">The mmdb command line</a></li><li><a href="../getting-started/js-client.html">The JavaScript client</a></li><li><a href="../getting-started/web-console.html">The web console</a></li></ul></details><details class="nav-section"><summary>Concepts</summary><ul><li><a href="../concepts/documents-and-extended-json.html">Documents and extended JSON</a></li><li><a href="../concepts/databases-and-collections.html">Databases and collections</a></li><li><a href="../concepts/shapes.html">Shapes</a></li><li><a href="../concepts/keys-and-ids.html">Keys and ids</a></li><li><a href="../concepts/transactions.html">Transactions and isolation</a></li><li><a href="../concepts/time-travel.html">Time travel</a></li><li><a href="../concepts/change-log.html">Change log and reactivity</a></li><li><a href="../concepts/mergeable-collections.html">Mergeable collections and CRDTs</a></li><li><a href="../concepts/security-model.html">Security model</a></li></ul></details><details class="nav-section" open><summary>Guides</summary><ul><li><a href="../guides/crud.html">Create, read, update, delete</a></li><li><a href="../guides/filters.html">Filters</a></li><li><a href="../guides/update-operators.html">Update operators</a></li><li><a href="../guides/projections-and-sort.html">Projections, sorting and paging</a></li><li><a href="../guides/pipelines.html">Aggregation pipelines</a></li><li><a href="../guides/hybrid-search.html">Full-text and hybrid search</a></li><li><a href="../guides/vectors.html">Vector search</a></li><li><a href="../guides/graph.html">Graph traversal</a></li><li><a href="../guides/geo.html">Geospatial queries</a></li><li><a href="../guides/time-series.html">Time series</a></li><li><a href="../guides/key-value.html">Key-value and TTL</a></li><li><a href="../guides/blobs.html">Blobs and files</a></li><li><a href="../guides/live-and-changes.html" class="active" aria-current="page">Live pipelines and change streams</a></li><li><a href="../guides/offline-sync.html">Offline-first sync</a></li><li><a href="../guides/wasm-functions.html">WASM functions and triggers</a></li><li><a href="../guides/validation.html">Validation with JSON Schema</a></li><li><a href="../guides/indexes-and-explain.html">Indexes and the planner</a></li></ul></details><details class="nav-section"><summary>Operations</summary><ul><li><a href="../operations/serve.html">Serving and configuration</a></li><li><a href="../operations/auth-and-rbac.html">Authentication and access control</a></li><li><a href="../operations/metrics.html">Metrics and monitoring</a></li><li><a href="../operations/backup-and-restore.html">Backup, restore and point-in-time recovery</a></li><li><a href="../operations/raft.html">Replication with Raft</a></li><li><a href="../operations/router.html">Sharding with the router</a></li><li><a href="../operations/mongo.html">MongoDB wire protocol compatibility</a></li><li><a href="../operations/maintenance.html">Maintenance, TTL and retention</a></li><li><a href="../operations/troubleshooting.html">Troubleshooting</a></li></ul></details><details class="nav-section"><summary>Reference</summary><ul><li><a href="../reference/request-ops.html">Request operations</a></li><li><a href="../reference/filter-operators.html">Filter operators</a></li><li><a href="../reference/update-operators.html">Update operators</a></li><li><a href="../reference/expressions.html">Expression operators</a></li><li><a href="../reference/pipeline-stages.html">Pipeline stages and accumulators</a></li><li><a href="../reference/extended-json.html">Extended JSON</a></li><li><a href="../reference/http-api.html">HTTP API</a></li><li><a href="../reference/cli.html">CLI reference</a></li><li><a href="../reference/js-client.html">JavaScript client API</a></li><li><a href="../reference/errors.html">Error codes</a></li><li><a href="../reference/limits.html">Limits and defaults</a></li></ul></details><details class="nav-section"><summary>Architecture</summary><ul><li><a href="../architecture/storage-kernel.html">Storage kernel</a></li><li><a href="../architecture/engine.html">Engine</a></li><li><a href="../architecture/decisions.html">Design decisions</a></li></ul></details><details class="nav-section"><summary>Benchmarks</summary><ul><li><a href="../benchmarks/results.html">Benchmark results</a></li></ul></details><details class="nav-section"><summary>Roadmap</summary><ul><li><a href="../roadmap/roadmap.html">Roadmap</a></li></ul></details>
+    </div>
+  </nav>
+  <div class="sidebar-backdrop" id="backdrop"></div>
+  <main class="content" id="content">
+    <div class="crumbs"><a href="../index.html">Docs</a> <span>/</span> <span>Guides</span></div>
+    <article class="prose">
+<h1>Live pipelines and change streams</h1><p class="lede">Tail committed changes, or subscribe to a query and receive deltas as results change.</p><h2 id="change-streams">Change streams<a class="anchor" href="#change-streams" aria-label="Link to this section">#</a></h2>
+<div class="tabs" data-tabs="tabs-1"><div class="tab-bar" role="tablist"><button type="button" role="tab" class="tab active" data-lang="curl">curl</button><button type="button" role="tab" class="tab" data-lang="cli">CLI</button><button type="button" role="tab" class="tab" data-lang="js">JavaScript</button></div><div class="tab-panel active" data-lang="curl"><div class="code"><div class="code-head"><span>curl</span><button type="button" class="copy" aria-label="Copy code">Copy</button></div><pre><code class="lang-curl">curl -N 'localhost:7777/v1/changes?since=0&amp;collection=orders'
+# event: change
+# id: 7364349513064484864
+# data: {&quot;ts&quot;: 7364349513064484864, &quot;time&quot;: {&quot;$date&quot;: &quot;...&quot;}, &quot;collection&quot;: &quot;orders&quot;, &quot;id&quot;: &quot;o1&quot;, &quot;op&quot;: &quot;insert&quot;, &quot;doc&quot;: {...}}
+curl -s -XPOST localhost:7777/v1/db -d '{&quot;changes&quot;: true, &quot;since&quot;: 7364349513064484864, &quot;collection&quot;: &quot;orders&quot;, &quot;limit&quot;: 100}'</code></pre></div></div><div class="tab-panel" data-lang="cli"><div class="code"><div class="code-head"><span>CLI</span><button type="button" class="copy" aria-label="Copy code">Copy</button></div><pre><code class="lang-cli">mmdb exec ./data '{&quot;changes&quot;: true, &quot;since&quot;: 0, &quot;limit&quot;: 20}'</code></pre></div></div><div class="tab-panel" data-lang="js"><div class="code"><div class="code-head"><span>JavaScript</span><button type="button" class="copy" aria-label="Copy code">Copy</button></div><pre><code class="lang-js">const stop = db.changes(null, (change) =&gt; render(change), &quot;orders&quot;);   // null = from now
+// later: stop();</code></pre></div></div></div>
+<p><code>since</code> is a resume token (the <code>ts</code> of the last change you saw) or an RFC 3339 time; omitted over HTTP means only new changes. The log is retained for 24 hours.</p>
+<h2 id="live-pipelines">Live pipelines<a class="anchor" href="#live-pipelines" aria-label="Link to this section">#</a></h2>
+<p>A live pipeline is a named <code>find</code> or <code>aggregate</code> whose result the engine keeps current.</p>
+<div class="tabs" data-tabs="tabs-5"><div class="tab-bar" role="tablist"><button type="button" role="tab" class="tab active" data-lang="curl">curl</button><button type="button" role="tab" class="tab" data-lang="cli">CLI</button><button type="button" role="tab" class="tab" data-lang="js">JavaScript</button></div><div class="tab-panel active" data-lang="curl"><div class="code"><div class="code-head"><span>curl</span><button type="button" class="copy" aria-label="Copy code">Copy</button></div><pre><code class="lang-curl">curl -N -XPOST localhost:7777/v1/live/open-orders -d '{&quot;find&quot;: &quot;orders&quot;, &quot;filter&quot;: {&quot;status&quot;: &quot;open&quot;}, &quot;sort&quot;: {&quot;placedAt&quot;: -1}}'
+# event: snapshot   data: {&quot;name&quot;: &quot;open-orders&quot;, &quot;docs&quot;: [...]}
+# event: delta      data: {&quot;kind&quot;: &quot;add&quot; | &quot;change&quot; | &quot;remove&quot;, &quot;key&quot;: &quot;...&quot;, &quot;doc&quot;: {...}}
+curl -s -XPOST localhost:7777/v1/db -d '{&quot;live&quot;: &quot;list&quot;}'
+curl -s -XPOST localhost:7777/v1/db -d '{&quot;live&quot;: &quot;drop&quot;, &quot;name&quot;: &quot;open-orders&quot;}'</code></pre></div></div><div class="tab-panel" data-lang="cli"><div class="code"><div class="code-head"><span>CLI</span><button type="button" class="copy" aria-label="Copy code">Copy</button></div><pre><code class="lang-cli">mmdb exec ./data '{&quot;live&quot;: &quot;create&quot;, &quot;name&quot;: &quot;open-orders&quot;, &quot;request&quot;: {&quot;find&quot;: &quot;orders&quot;, &quot;filter&quot;: {&quot;status&quot;: &quot;open&quot;}}}'
+mmdb exec ./data '{&quot;live&quot;: &quot;poll&quot;, &quot;name&quot;: &quot;open-orders&quot;}'</code></pre></div></div><div class="tab-panel" data-lang="js"><div class="code"><div class="code-head"><span>JavaScript</span><button type="button" class="copy" aria-label="Copy code">Copy</button></div><pre><code class="lang-js">const stop = db.live(&quot;open-orders&quot;, { find: &quot;orders&quot;, filter: { status: &quot;open&quot; } }, (event, data) =&gt; {
+  if (event === &quot;snapshot&quot;) setRows(data.docs);
+  else applyDelta(data);          // {kind, key, doc}
+});</code></pre></div></div></div>
+<ul><li>Deltas are keyed by <code>_id</code> (or a hash of the document for grouped results).</li><li><code>persist: true</code> also writes the current result to a collection, giving you a materialized view.</li><li>Live pipelines survive restarts; the result always equals a fresh evaluation of the request.</li></ul>
+<h2 id="patterns">Patterns<a class="anchor" href="#patterns" aria-label="Link to this section">#</a></h2>
+<ul><li>Dashboards: one live aggregate per tile.</li><li>Alerts: a live <code>find</code> with the alert condition; a delta of kind <code>add</code> is the alert.</li><li>Denormalised read models: <code>persist: true</code> and read the collection with ordinary queries.</li></ul><div class="pager"><a class="pager-prev" href="../guides/blobs.html"><span>Previous</span>Blobs and files</a><a class="pager-next" href="../guides/offline-sync.html"><span>Next</span>Offline-first sync</a></div>
+    </article>
+  </main>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><div class="toc-title">On this page</div><ul><li class="toc-2"><a href="#change-streams">Change streams</a></li><li class="toc-2"><a href="#live-pipelines">Live pipelines</a></li><li class="toc-2"><a href="#patterns">Patterns</a></li></ul></nav></aside>
+</div>
+<footer class="footer">mmdb is Apache-2.0 licensed. Documentation generated from the repository's docs/site sources.</footer>
+<script src="../docs.js" data-prefix="../"></script>
+</body>
+</html>

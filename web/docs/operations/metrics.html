@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Metrics and monitoring | mmdb docs</title>
+<meta name="claude:search" content="The mmdb documentation site: getting started, concepts, guides with curl, CLI and JavaScript tabs, operations, reference, architecture and benchmarks for the mmdb multi-model NoSQL database. Readers browse the sidebar, search pages and copy code samples. It looks like a typical product documentation site.">
+<meta name="description" content="OpenMetrics output for Prometheus, the stats document, request logging and what to alert on.">
+<link rel="stylesheet" href="../docs.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script>try{var t=localStorage.getItem("mmdb-docs-theme");if(t&&t!=="system")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header class="topbar">
+  <button type="button" class="menu-btn" id="menu-btn" aria-label="Open navigation" aria-expanded="false"><span></span><span></span><span></span></button>
+  <a class="brand" href="../index.html"><span class="brand-mark">mmdb</span><span class="brand-sub">docs</span></a>
+  <div class="search" id="search">
+    <input id="search-input" type="search" placeholder="Search docs (press / to focus)" aria-label="Search documentation" autocomplete="off">
+    <div class="search-results" id="search-results" role="listbox" hidden></div>
+  </div>
+  <div class="topbar-right">
+    <a class="top-link" href="../../ui/">Console</a>
+    <a class="top-link" href="../reference/http-api.html">API</a>
+    <button type="button" class="theme-btn" id="theme-btn" aria-label="Switch theme" title="Theme: system">Theme</button>
+  </div>
+</header>
+<div class="layout">
+  <nav class="sidebar" id="sidebar" aria-label="Documentation">
+    <div class="sidebar-inner">
+      <div class="version">v0.2 · 2026-12-22</div>
+      <details class="nav-section"><summary>Introduction</summary><ul><li><a href="../introduction/overview.html">What is mmdb</a></li><li><a href="../introduction/when-to-use.html">When to use mmdb</a></li><li><a href="../introduction/features.html">Feature overview</a></li><li><a href="../introduction/comparison.html">Comparison with other databases</a></li></ul></details><details class="nav-section"><summary>Getting started</summary><ul><li><a href="../getting-started/install.html">Install and build</a></li><li><a href="../getting-started/first-server.html">Start a server</a></li><li><a href="../getting-started/first-documents.html">Your first documents</a></li><li><a href="../getting-started/cli.html">The mmdb command line</a></li><li><a href="../getting-started/js-client.html">The JavaScript client</a></li><li><a href="../getting-started/web-console.html">The web console</a></li></ul></details><details class="nav-section"><summary>Concepts</summary><ul><li><a href="../concepts/documents-and-extended-json.html">Documents and extended JSON</a></li><li><a href="../concepts/databases-and-collections.html">Databases and collections</a></li><li><a href="../concepts/shapes.html">Shapes</a></li><li><a href="../concepts/keys-and-ids.html">Keys and ids</a></li><li><a href="../concepts/transactions.html">Transactions and isolation</a></li><li><a href="../concepts/time-travel.html">Time travel</a></li><li><a href="../concepts/change-log.html">Change log and reactivity</a></li><li><a href="../concepts/mergeable-collections.html">Mergeable collections and CRDTs</a></li><li><a href="../concepts/security-model.html">Security model</a></li></ul></details><details class="nav-section"><summary>Guides</summary><ul><li><a href="../guides/crud.html">Create, read, update, delete</a></li><li><a href="../guides/filters.html">Filters</a></li><li><a href="../guides/update-operators.html">Update operators</a></li><li><a href="../guides/projections-and-sort.html">Projections, sorting and paging</a></li><li><a href="../guides/pipelines.html">Aggregation pipelines</a></li><li><a href="../guides/hybrid-search.html">Full-text and hybrid search</a></li><li><a href="../guides/vectors.html">Vector search</a></li><li><a href="../guides/graph.html">Graph traversal</a></li><li><a href="../guides/geo.html">Geospatial queries</a></li><li><a href="../guides/time-series.html">Time series</a></li><li><a href="../guides/key-value.html">Key-value and TTL</a></li><li><a href="../guides/blobs.html">Blobs and files</a></li><li><a href="../guides/live-and-changes.html">Live pipelines and change streams</a></li><li><a href="../guides/offline-sync.html">Offline-first sync</a></li><li><a href="../guides/wasm-functions.html">WASM functions and triggers</a></li><li><a href="../guides/validation.html">Validation with JSON Schema</a></li><li><a href="../guides/indexes-and-explain.html">Indexes and the planner</a></li></ul></details><details class="nav-section" open><summary>Operations</summary><ul><li><a href="../operations/serve.html">Serving and configuration</a></li><li><a href="../operations/auth-and-rbac.html">Authentication and access control</a></li><li><a href="../operations/metrics.html" class="active" aria-current="page">Metrics and monitoring</a></li><li><a href="../operations/backup-and-restore.html">Backup, restore and point-in-time recovery</a></li><li><a href="../operations/raft.html">Replication with Raft</a></li><li><a href="../operations/router.html">Sharding with the router</a></li><li><a href="../operations/mongo.html">MongoDB wire protocol compatibility</a></li><li><a href="../operations/maintenance.html">Maintenance, TTL and retention</a></li><li><a href="../operations/troubleshooting.html">Troubleshooting</a></li></ul></details><details class="nav-section"><summary>Reference</summary><ul><li><a href="../reference/request-ops.html">Request operations</a></li><li><a href="../reference/filter-operators.html">Filter operators</a></li><li><a href="../reference/update-operators.html">Update operators</a></li><li><a href="../reference/expressions.html">Expression operators</a></li><li><a href="../reference/pipeline-stages.html">Pipeline stages and accumulators</a></li><li><a href="../reference/extended-json.html">Extended JSON</a></li><li><a href="../reference/http-api.html">HTTP API</a></li><li><a href="../reference/cli.html">CLI reference</a></li><li><a href="../reference/js-client.html">JavaScript client API</a></li><li><a href="../reference/errors.html">Error codes</a></li><li><a href="../reference/limits.html">Limits and defaults</a></li></ul></details><details class="nav-section"><summary>Architecture</summary><ul><li><a href="../architecture/storage-kernel.html">Storage kernel</a></li><li><a href="../architecture/engine.html">Engine</a></li><li><a href="../architecture/decisions.html">Design decisions</a></li></ul></details><details class="nav-section"><summary>Benchmarks</summary><ul><li><a href="../benchmarks/results.html">Benchmark results</a></li></ul></details><details class="nav-section"><summary>Roadmap</summary><ul><li><a href="../roadmap/roadmap.html">Roadmap</a></li></ul></details>
+    </div>
+  </nav>
+  <div class="sidebar-backdrop" id="backdrop"></div>
+  <main class="content" id="content">
+    <div class="crumbs"><a href="../index.html">Docs</a> <span>/</span> <span>Operations</span></div>
+    <article class="prose">
+<h1>Metrics and monitoring</h1><p class="lede">OpenMetrics output for Prometheus, the stats document, request logging and what to alert on.</p><p><code>GET /metrics</code> returns OpenMetrics text:</p>
+<div class="code"><div class="code-head"><span>Text</span><button type="button" class="copy" aria-label="Copy code">Copy</button></div><pre><code class="lang-text"># TYPE mmdb_writes gauge
+mmdb_writes 1024
+mmdb_flushes 3
+mmdb_compactions 1
+mmdb_segments_l0 1
+mmdb_segments_l1 2
+mmdb_segment_bytes 18329984
+mmdb_memtable_bytes 2048
+mmdb_cache_hits 912
+mmdb_cache_misses 41
+mmdb_wal_bytes 65536
+mmdb_open_snapshots 0
+mmdb_collections 4
+mmdb_indexes 2
+mmdb_live_pipelines 1
+mmdb_http_requests_total{route=&quot;/v1/db&quot;,status=&quot;200&quot;} 1832
+mmdb_http_request_duration_seconds_bucket{le=&quot;0.005&quot;} 1700
+mmdb_uptime_seconds 86400</code></pre></div>
+<p>Every numeric field of <code>{&quot;stats&quot;: true}</code> is exported as a gauge, plus request counters by route and status and a latency histogram.</p>
+<h2 id="prometheus-scrape">Prometheus scrape<a class="anchor" href="#prometheus-scrape" aria-label="Link to this section">#</a></h2>
+<div class="code"><div class="code-head"><span>Text</span><button type="button" class="copy" aria-label="Copy code">Copy</button></div><pre><code class="lang-text">scrape_configs:
+  - job_name: mmdb
+    static_configs: [{ targets: [&quot;mmdb:7777&quot;] }]
+    authorization: { credentials: &quot;&lt;token&gt;&quot; }</code></pre></div>
+<h2 id="what-to-watch">What to watch<a class="anchor" href="#what-to-watch" aria-label="Link to this section">#</a></h2>
+<div class="table-wrap"><table><thead><tr><th style="text-align:left">Signal</th><th style="text-align:left">Meaning</th></tr></thead><tbody><tr><td style="text-align:left"><code>mmdb_segments_l0</code> rising</td><td style="text-align:left">compaction cannot keep up; writes will be slowed</td></tr><tr><td style="text-align:left"><code>mmdb_wal_bytes</code> large</td><td style="text-align:left">the memtable has not flushed recently; expected right after a burst</td></tr><tr><td style="text-align:left"><code>mmdb_cache_misses</code> / hits</td><td style="text-align:left">cache too small for the working set</td></tr><tr><td style="text-align:left"><code>mmdb_open_snapshots</code> stuck above zero</td><td style="text-align:left">a long-running read or change stream pins old versions</td></tr><tr><td style="text-align:left">503 responses on <code>/v1/db</code></td><td style="text-align:left">this node is a read-only follower; check the leader</td></tr><tr><td style="text-align:left"><code>mmdb_http_request_duration_seconds</code> p99</td><td style="text-align:left">end-to-end latency including JSON parsing</td></tr></tbody></table></div>
+<h2 id="logs">Logs<a class="anchor" href="#logs" aria-label="Link to this section">#</a></h2>
+<p><code>MMDB_LOG=1</code> prints one line per request. Engine warnings (failed flush, compaction retry, trigger errors) go to stderr.</p>
+<h2 id="console">Console<a class="anchor" href="#console" aria-label="Link to this section">#</a></h2>
+<p>The Cluster view renders the same metrics as a table and shows read-only state, the leader and router topology.</p><div class="pager"><a class="pager-prev" href="../operations/auth-and-rbac.html"><span>Previous</span>Authentication and access control</a><a class="pager-next" href="../operations/backup-and-restore.html"><span>Next</span>Backup, restore and point-in-time recovery</a></div>
+    </article>
+  </main>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><div class="toc-title">On this page</div><ul><li class="toc-2"><a href="#prometheus-scrape">Prometheus scrape</a></li><li class="toc-2"><a href="#what-to-watch">What to watch</a></li><li class="toc-2"><a href="#logs">Logs</a></li><li class="toc-2"><a href="#console">Console</a></li></ul></nav></aside>
+</div>
+<footer class="footer">mmdb is Apache-2.0 licensed. Documentation generated from the repository's docs/site sources.</footer>
+<script src="../docs.js" data-prefix="../"></script>
+</body>
+</html>

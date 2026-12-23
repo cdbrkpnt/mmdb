@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MongoDB wire protocol compatibility | mmdb docs</title>
+<meta name="claude:search" content="The mmdb documentation site: getting started, concepts, guides with curl, CLI and JavaScript tabs, operations, reference, architecture and benchmarks for the mmdb multi-model NoSQL database. Readers browse the sidebar, search pages and copy code samples. It looks like a typical product documentation site.">
+<meta name="description" content="Connect MongoDB drivers and tools to mmdb for the common CRUD, aggregation and index commands.">
+<link rel="stylesheet" href="../docs.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script>try{var t=localStorage.getItem("mmdb-docs-theme");if(t&&t!=="system")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header class="topbar">
+  <button type="button" class="menu-btn" id="menu-btn" aria-label="Open navigation" aria-expanded="false"><span></span><span></span><span></span></button>
+  <a class="brand" href="../index.html"><span class="brand-mark">mmdb</span><span class="brand-sub">docs</span></a>
+  <div class="search" id="search">
+    <input id="search-input" type="search" placeholder="Search docs (press / to focus)" aria-label="Search documentation" autocomplete="off">
+    <div class="search-results" id="search-results" role="listbox" hidden></div>
+  </div>
+  <div class="topbar-right">
+    <a class="top-link" href="../../ui/">Console</a>
+    <a class="top-link" href="../reference/http-api.html">API</a>
+    <button type="button" class="theme-btn" id="theme-btn" aria-label="Switch theme" title="Theme: system">Theme</button>
+  </div>
+</header>
+<div class="layout">
+  <nav class="sidebar" id="sidebar" aria-label="Documentation">
+    <div class="sidebar-inner">
+      <div class="version">v0.2 · 2026-12-22</div>
+      <details class="nav-section"><summary>Introduction</summary><ul><li><a href="../introduction/overview.html">What is mmdb</a></li><li><a href="../introduction/when-to-use.html">When to use mmdb</a></li><li><a href="../introduction/features.html">Feature overview</a></li><li><a href="../introduction/comparison.html">Comparison with other databases</a></li></ul></details><details class="nav-section"><summary>Getting started</summary><ul><li><a href="../getting-started/install.html">Install and build</a></li><li><a href="../getting-started/first-server.html">Start a server</a></li><li><a href="../getting-started/first-documents.html">Your first documents</a></li><li><a href="../getting-started/cli.html">The mmdb command line</a></li><li><a href="../getting-started/js-client.html">The JavaScript client</a></li><li><a href="../getting-started/web-console.html">The web console</a></li></ul></details><details class="nav-section"><summary>Concepts</summary><ul><li><a href="../concepts/documents-and-extended-json.html">Documents and extended JSON</a></li><li><a href="../concepts/databases-and-collections.html">Databases and collections</a></li><li><a href="../concepts/shapes.html">Shapes</a></li><li><a href="../concepts/keys-and-ids.html">Keys and ids</a></li><li><a href="../concepts/transactions.html">Transactions and isolation</a></li><li><a href="../concepts/time-travel.html">Time travel</a></li><li><a href="../concepts/change-log.html">Change log and reactivity</a></li><li><a href="../concepts/mergeable-collections.html">Mergeable collections and CRDTs</a></li><li><a href="../concepts/security-model.html">Security model</a></li></ul></details><details class="nav-section"><summary>Guides</summary><ul><li><a href="../guides/crud.html">Create, read, update, delete</a></li><li><a href="../guides/filters.html">Filters</a></li><li><a href="../guides/update-operators.html">Update operators</a></li><li><a href="../guides/projections-and-sort.html">Projections, sorting and paging</a></li><li><a href="../guides/pipelines.html">Aggregation pipelines</a></li><li><a href="../guides/hybrid-search.html">Full-text and hybrid search</a></li><li><a href="../guides/vectors.html">Vector search</a></li><li><a href="../guides/graph.html">Graph traversal</a></li><li><a href="../guides/geo.html">Geospatial queries</a></li><li><a href="../guides/time-series.html">Time series</a></li><li><a href="../guides/key-value.html">Key-value and TTL</a></li><li><a href="../guides/blobs.html">Blobs and files</a></li><li><a href="../guides/live-and-changes.html">Live pipelines and change streams</a></li><li><a href="../guides/offline-sync.html">Offline-first sync</a></li><li><a href="../guides/wasm-functions.html">WASM functions and triggers</a></li><li><a href="../guides/validation.html">Validation with JSON Schema</a></li><li><a href="../guides/indexes-and-explain.html">Indexes and the planner</a></li></ul></details><details class="nav-section" open><summary>Operations</summary><ul><li><a href="../operations/serve.html">Serving and configuration</a></li><li><a href="../operations/auth-and-rbac.html">Authentication and access control</a></li><li><a href="../operations/metrics.html">Metrics and monitoring</a></li><li><a href="../operations/backup-and-restore.html">Backup, restore and point-in-time recovery</a></li><li><a href="../operations/raft.html">Replication with Raft</a></li><li><a href="../operations/router.html">Sharding with the router</a></li><li><a href="../operations/mongo.html" class="active" aria-current="page">MongoDB wire protocol compatibility</a></li><li><a href="../operations/maintenance.html">Maintenance, TTL and retention</a></li><li><a href="../operations/troubleshooting.html">Troubleshooting</a></li></ul></details><details class="nav-section"><summary>Reference</summary><ul><li><a href="../reference/request-ops.html">Request operations</a></li><li><a href="../reference/filter-operators.html">Filter operators</a></li><li><a href="../reference/update-operators.html">Update operators</a></li><li><a href="../reference/expressions.html">Expression operators</a></li><li><a href="../reference/pipeline-stages.html">Pipeline stages and accumulators</a></li><li><a href="../reference/extended-json.html">Extended JSON</a></li><li><a href="../reference/http-api.html">HTTP API</a></li><li><a href="../reference/cli.html">CLI reference</a></li><li><a href="../reference/js-client.html">JavaScript client API</a></li><li><a href="../reference/errors.html">Error codes</a></li><li><a href="../reference/limits.html">Limits and defaults</a></li></ul></details><details class="nav-section"><summary>Architecture</summary><ul><li><a href="../architecture/storage-kernel.html">Storage kernel</a></li><li><a href="../architecture/engine.html">Engine</a></li><li><a href="../architecture/decisions.html">Design decisions</a></li></ul></details><details class="nav-section"><summary>Benchmarks</summary><ul><li><a href="../benchmarks/results.html">Benchmark results</a></li></ul></details><details class="nav-section"><summary>Roadmap</summary><ul><li><a href="../roadmap/roadmap.html">Roadmap</a></li></ul></details>
+    </div>
+  </nav>
+  <div class="sidebar-backdrop" id="backdrop"></div>
+  <main class="content" id="content">
+    <div class="crumbs"><a href="../index.html">Docs</a> <span>/</span> <span>Operations</span></div>
+    <article class="prose">
+<h1>MongoDB wire protocol compatibility</h1><p class="lede">Connect MongoDB drivers and tools to mmdb for the common CRUD, aggregation and index commands.</p><div class="code"><div class="code-head"><span>Shell</span><button type="button" class="copy" aria-label="Copy code">Copy</button></div><pre><code class="lang-sh">mmdb serve ./data --mongo-listen 127.0.0.1:27017 --mongo-users app:secret,ro:readonly
+mongosh &quot;mongodb://app:secret@127.0.0.1:27017/shop&quot;</code></pre></div>
+<div class="code"><div class="code-head"><span>mongosh</span><button type="button" class="copy" aria-label="Copy code">Copy</button></div><pre><code class="lang-mongosh">use shop
+db.orders.insertOne({ customer: &quot;c1&quot;, total: 12.5, tags: [&quot;new&quot;] })
+db.orders.find({ total: { $gt: 10 } }).sort({ total: -1 }).limit(5)
+db.orders.updateOne({ customer: &quot;c1&quot; }, { $inc: { total: 1 } })
+db.orders.createIndex({ customer: 1, total: -1 })
+db.orders.aggregate([{ $group: { _id: &quot;$customer&quot;, sum: { $sum: &quot;$total&quot; } } }])</code></pre></div>
+<h2 id="supported">Supported<a class="anchor" href="#supported" aria-label="Link to this section">#</a></h2>
+<ul><li>Handshake: <code>hello</code>/<code>isMaster</code> (reports <code>readOnly</code> on followers), <code>ping</code>, <code>buildInfo</code> (7.0.0-mmdb, wire version 17), <code>getParameter</code>, <code>whatsmyuri</code>, <code>connectionStatus</code>, <code>endSessions</code>, <code>listDatabases</code>, <code>dbStats</code>, <code>collStats</code>, <code>serverStatus</code> and friends.</li><li>Authentication: SCRAM-SHA-256 with <code>--mongo-users</code>; without it any <code>saslStart</code> succeeds (protect the port).</li><li>CRUD: <code>insert</code> with per-document write errors, <code>find</code> with projection, sort, limit, skip and batch cursors, <code>getMore</code>, <code>killCursors</code>, <code>update</code> (operator, replacement and pipeline forms, upsert, multi), <code>delete</code>, <code>count</code>, <code>distinct</code>, <code>findAndModify</code>, <code>aggregate</code>, <code>explain</code>.</li><li>DDL: <code>createIndexes</code> (<code>1</code>/<code>-1</code>, <code>unique</code>, <code>sparse</code>, <code>&quot;text&quot;</code>, <code>&quot;2dsphere&quot;</code>), <code>listIndexes</code>, <code>dropIndexes</code>, <code>listCollections</code>, <code>create</code> (with <code>validator.$jsonSchema</code>, extra mmdb options under <code>mmdb: {...}</code>), <code>drop</code>, <code>dropDatabase</code>.</li><li>Databases (v0.2): the command's <code>$db</code> maps to the request <code>db</code>, so <code>shop.orders</code> is the collection <code>orders</code> in database <code>shop</code>.</li></ul>
+<h2 id="type-mapping">Type mapping<a class="anchor" href="#type-mapping" aria-label="Link to this section">#</a></h2>
+<p>double and ints to mmdb numbers, string to text, ObjectId to 24-hex text (and back on top-level <code>_id</code>), binary subtype 4 to uuid, datetime to timestamp, regex to <code>{$regex, $options}</code>, decimal128 to float (precision note), minKey and maxKey to tagged documents. mmdb-only types travel as their extended JSON tags.</p>
+<h2 id="not-supported">Not supported<a class="anchor" href="#not-supported" aria-label="Link to this section">#</a></h2>
+<p>SASLprep for non-ASCII passwords, SCRAM-SHA-1, sessions and multi-document transaction semantics over the wire (<code>lsid</code> and <code>txnNumber</code> are ignored), JavaScript and DBPointer types, pipeline-form <code>findAndModify</code>. The server does not advertise itself as a replica set.</p><div class="pager"><a class="pager-prev" href="../operations/router.html"><span>Previous</span>Sharding with the router</a><a class="pager-next" href="../operations/maintenance.html"><span>Next</span>Maintenance, TTL and retention</a></div>
+    </article>
+  </main>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><div class="toc-title">On this page</div><ul><li class="toc-2"><a href="#supported">Supported</a></li><li class="toc-2"><a href="#type-mapping">Type mapping</a></li><li class="toc-2"><a href="#not-supported">Not supported</a></li></ul></nav></aside>
+</div>
+<footer class="footer">mmdb is Apache-2.0 licensed. Documentation generated from the repository's docs/site sources.</footer>
+<script src="../docs.js" data-prefix="../"></script>
+</body>
+</html>

@@ -1,0 +1,23 @@
+[package]
+name = "mmdb-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "mmdb"
+path = "src/main.rs"
+
+[dependencies]
+mmdb-types = { path = "../mmdb-types" }
+mmdb-kernel = { path = "../mmdb-kernel" }
+mmdb-core = { path = "../mmdb-core" }
+mmdb-server = { path = "../mmdb-server" }
+mmdb-mongo = { path = "../mmdb-mongo" }
+mmdb-repl = { path = "../mmdb-repl" }
+mmdb-router = { path = "../mmdb-router" }
+clap = { workspace = true }
+serde_json = { workspace = true }
+anyhow = { workspace = true }
+tokio = { workspace = true }
+ureq = { workspace = true }

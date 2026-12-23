@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mmdb versus existing databases</title>
+<meta name="claude:search" content="A comparison matrix of the mmdb multi-model NoSQL database against MongoDB, PostgreSQL, SQLite, Redis, CouchDB and PouchDB, Firestore, Realm, SurrealDB, DuckDB and ArangoDB, plus measured benchmark tables of mmdb against SQLite on one laptop: inserts, point reads, indexed queries, aggregation, full-text, vector k-NN, time travel and CRDT sync. Readers scan the grid, filter by column, and read the throughput and latency tables.">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  /* layout: one wide matrix with sticky first column, notes below; palette biased slate-teal */
+  --bg: #f6f8f8;
+  --surface: #ffffff;
+  --ink: #15232b;
+  --muted: #5b6b74;
+  --line: #d9e1e4;
+  --accent: #0d6e6e;
+  --accent-soft: #e2f1f0;
+  --full: #1e7f5c;
+  --full-bg: #e4f4ec;
+  --partial: #a66a00;
+  --partial-bg: #fbefd6;
+  --ext: #4a5ea3;
+  --ext-bg: #e8ecf8;
+  --none: #9aa7ad;
+  --none-bg: #f0f3f4;
+  --display: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1719; --surface: #162124; --ink: #e6edef; --muted: #9db0b8; --line: #27363b;
+    --accent: #4fc1bd; --accent-soft: #113a3a;
+    --full: #5fd0a0; --full-bg: #123b2c; --partial: #e6b35a; --partial-bg: #3d2e12;
+    --ext: #9fb0ea; --ext-bg: #232b4a; --none: #6c7c84; --none-bg: #1b2629;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f1719; --surface: #162124; --ink: #e6edef; --muted: #9db0b8; --line: #27363b;
+  --accent: #4fc1bd; --accent-soft: #113a3a;
+  --full: #5fd0a0; --full-bg: #123b2c; --partial: #e6b35a; --partial-bg: #3d2e12;
+  --ext: #9fb0ea; --ext-bg: #232b4a; --none: #6c7c84; --none-bg: #1b2629;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 15px/1.5 var(--display); padding: 32px 16px 64px; }
+main { max-width: 1280px; margin: 0 auto; display: grid; gap: 28px; }
+h1, h2, h3 { text-wrap: balance; margin: 0; }
+h1 { font-size: 30px; font-weight: 600; letter-spacing: -0.01em; }
+h2 { font-size: 19px; font-weight: 600; }
+.lede { color: var(--muted); max-width: 70ch; margin: 8px 0 0; }
+.legend { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; font-size: 13px; color: var(--muted); }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px; font-weight: 500; font-size: 12px; line-height: 20px; white-space: nowrap; }
+.chip.full { color: var(--full); background: var(--full-bg); }
+.chip.partial { color: var(--partial); background: var(--partial-bg); }
+.chip.ext { color: var(--ext); background: var(--ext-bg); }
+.chip.none { color: var(--none); background: var(--none-bg); }
+.controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.controls label { font-size: 13px; color: var(--muted); }
+.toggle { border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 8px; padding: 6px 10px; font: 500 13px var(--display); cursor: pointer; }
+.toggle[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.toggle:focus-visible, select:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.matrix-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+table { border-collapse: separate; border-spacing: 0; min-width: 980px; width: 100%; font-size: 13px; }
+thead th { position: sticky; top: 0; background: var(--surface); z-index: 2; text-align: left; padding: 12px 10px; border-bottom: 1px solid var(--line); font-weight: 600; vertical-align: bottom; }
+thead th .sub { display: block; color: var(--muted); font-weight: 400; font-size: 11.5px; margin-top: 2px; }
+tbody th { position: sticky; left: 0; background: var(--surface); z-index: 1; text-align: left; font-weight: 500; padding: 10px; border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); min-width: 200px; }
+tbody th small { display: block; color: var(--muted); font-weight: 400; font-size: 11.5px; }
+tbody td { padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+tbody tr.group th, tbody tr.group td { background: var(--bg); color: var(--muted); font: 600 11px/1.2 var(--display); letter-spacing: 0.08em; text-transform: uppercase; padding: 8px 10px; }
+th.mmdb, td.mmdb { background: var(--accent-soft); }
+thead th.mmdb { color: var(--accent); }
+tbody th .note-ref { color: var(--accent); font-family: var(--mono); font-size: 11px; margin-left: 4px; }
+.cell { display: grid; gap: 3px; }
+.cell .why { color: var(--muted); font-size: 11.5px; line-height: 1.35; }
+.hidden { display: none !important; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; display: grid; gap: 8px; }
+.card h3 { font-size: 15px; font-weight: 600; }
+.card p { margin: 0; color: var(--muted); font-size: 13.5px; }
+.card.mmdb { border-color: var(--accent); }
+.notes { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; }
+.notes ol { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 8px; color: var(--muted); font-size: 13.5px; }
+.notes li b { color: var(--ink); font-weight: 500; }
+code { font-family: var(--mono); font-size: 12.5px; background: var(--none-bg); padding: 1px 5px; border-radius: 4px; }
+footer { color: var(--muted); font-size: 12.5px; max-width: 80ch; }
+@media (max-width: 640px) { body { padding: 20px 16px 48px; } h1 { font-size: 24px; } }
+@media (prefers-reduced-motion: no-preference) { .toggle { transition: background .15s, color .15s; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>mmdb versus existing databases</h1>
+    <p class="lede">Where the new engine sits against the systems people would otherwise pick. Each cell says whether a capability is built in, partial, needs an extension or separate product, or is absent. Notes under the matrix carry the detail that a single word cannot. mmdb cells describe version 0.1 of the code as it stands in this repository, gaps included.</p>
+  </header>
+
+  <section class="legend" aria-label="Legend">
+    <span class="chip full">Built in</span>
+    <span class="chip partial">Partial</span>
+    <span class="chip ext">Extension or add-on</span>
+    <span class="chip none">Not available</span>
+    <span>Scroll the matrix sideways on narrow screens. The first column stays put.</span>
+  </section>
+
+  <section class="controls" aria-label="Column filters">
+    <label for="preset">Show columns:</label>
+    <select id="preset" class="toggle" aria-label="Column preset">
+      <option value="all">All eleven</option>
+      <option value="document">Document stores (MongoDB, CouchDB, Firestore, SurrealDB, ArangoDB)</option>
+      <option value="embedded">Embedded and edge (SQLite, Realm, DuckDB, PouchDB)</option>
+      <option value="sync">Offline-first contenders (CouchDB and PouchDB, Firestore, Realm)</option>
+      <option value="relational">Relational and analytical (PostgreSQL, SQLite, DuckDB)</option>
+    </select>
+    <button class="toggle" id="why" aria-pressed="true">Show reasons in cells</button>
+  </section>
+
+  <section class="matrix-wrap">
+    <table id="matrix">
+      <thead>
+        <tr>
+          <th scope="col">Capability</th>
+          <th scope="col" class="mmdb" data-col="mmdb">mmdb<span class="sub">v0.1, this repo</span></th>
+          <th scope="col" data-col="mongodb">MongoDB<span class="sub">7.x server</span></th>
+          <th scope="col" data-col="postgres">PostgreSQL<span class="sub">16 + extensions</span></th>
+          <th scope="col" data-col="sqlite">SQLite<span class="sub">3.4x</span></th>
+          <th scope="col" data-col="redis">Redis<span class="sub">7.x + Stack</span></th>
+          <th scope="col" data-col="couch">CouchDB + PouchDB<span class="sub">3.x / 9.x</span></th>
+          <th scope="col" data-col="firestore">Firestore<span class="sub">Google Cloud</span></th>
+          <th scope="col" data-col="realm">Realm + Device Sync<span class="sub">MongoDB Atlas</span></th>
+          <th scope="col" data-col="surreal">SurrealDB<span class="sub">2.x</span></th>
+          <th scope="col" data-col="duckdb">DuckDB<span class="sub">1.x</span></th>
+          <th scope="col" data-col="arango">ArangoDB<span class="sub">3.x</span></th>
+        </tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>Where each one wins</h2>
+    <p class="lede">A matrix flattens strengths. These are the honest reasons to pick each system today.</p>
+    <div class="cards">
+      <div class="card mmdb"><h3>mmdb</h3><p>One binary that is embedded library, server and sync peer. Documents with implicit graph edges, vectors, text, geo and blobs in one transaction, time travel on every read, live pipelines, CRDT collections that converge from phone to server, WASM functions beside the data. New and unproven: no production miles yet, no columnar layout, no Raft compaction.</p></div>
+      <div class="card"><h3>MongoDB</h3><p>The widest driver and tooling ecosystem for documents, mature sharding, Atlas Search and Vector Search as managed services, years of operational knowledge. Sync needs Atlas Device Sync, which is being deprecated.</p></div>
+      <div class="card"><h3>PostgreSQL</h3><p>Decades of correctness, SQL, and an extension for nearly everything: pgvector, PostGIS, full-text, JSONB, TimescaleDB, AGE for graphs. Nothing embeds or syncs offline without third-party layers.</p></div>
+      <div class="card"><h3>SQLite</h3><p>The most deployed database on earth, tiny and dependable, with FTS5, JSON functions and R*Tree. Single writer, no sync of its own, vectors only through extensions.</p></div>
+      <div class="card"><h3>Redis</h3><p>Microsecond key-value and data structures, streams and pub/sub. Redis Stack adds JSON, search and vectors, but it remains memory-first and server-only.</p></div>
+      <div class="card"><h3>CouchDB + PouchDB</h3><p>The original offline-first pair: HTTP replication protocol, revision trees, browser-resident PouchDB. Conflicts surface as revisions for the app to resolve; no vectors, graph or time travel.</p></div>
+      <div class="card"><h3>Firestore</h3><p>Zero-ops managed document store with excellent mobile SDKs, offline cache and realtime listeners. Proprietary, cloud-only, last-write-wins conflicts, no server-side aggregation pipeline.</p></div>
+      <div class="card"><h3>Realm + Device Sync</h3><p>Object database on device with automatic sync and field-level merge. MongoDB has announced end of life for Device Sync in 2025, which makes it a risky foundation.</p></div>
+      <div class="card"><h3>SurrealDB</h3><p>Ambitious multi-model engine with SurrealQL, graph edges, vectors, live queries and embedded mode. Closest in spirit to mmdb; no CRDT offline sync.</p></div>
+      <div class="card"><h3>DuckDB</h3><p>Best-in-class embedded analytics: columnar, vectorized, reads Parquet directly. Not a transactional document store and has no sync or replication.</p></div>
+      <div class="card"><h3>ArangoDB</h3><p>Mature native multi-model: documents, graphs and search in AQL with clustering. Heavier footprint, no embedded mode, no offline sync.</p></div>
+    </div>
+  </section>
+
+
+  <section id="benchmarks">
+    <h2>Benchmarks: mmdb against SQLite on one laptop</h2>
+    <p class="lede">Second run, after the read-path fixes. Identical single-threaded workloads, same process, same machine (<span id="machine"></span>). SQLite is the closest embedded peer that could run here; the server-class systems in the matrix were not installed, so they are absent from these tables. Numbers are from <code>bench/results.json</code>, produced by <code>mmdb-bench --scale 1</code> in the repository. Higher ops/s and lower latency are better.</p>
+    <div class="controls">
+      <label for="bench-mode">Rows:</label>
+      <select id="bench-mode" class="toggle"><option value="all">All systems and modes</option><option value="embedded">Embedded only (mmdb embedded, SQLite)</option><option value="durable">Durable writes only (fsync / synchronous=FULL)</option></select>
+    </div>
+    <div class="matrix-wrap">
+      <table id="bench">
+        <thead><tr><th scope="col">Workload</th><th scope="col">System</th><th scope="col">Mode</th><th scope="col" style="text-align:right">ops/s</th><th scope="col" style="text-align:right">p50 µs</th><th scope="col" style="text-align:right">p99 µs</th><th scope="col">Notes</th></tr></thead>
+        <tbody id="bench-rows"></tbody>
+      </table>
+    </div>
+    <div class="cards" style="margin-top:14px">
+      <div class="card mmdb"><h3>Where mmdb is competitive</h3><p>Point reads at 204k/s from memory and 99k/s from segment files (SQLite: 281k/s), single-document updates at 57k/s versus 40k/s, durable fsync updates on par (533 versus 529 per second), time-travel reads at 285k/s with no extra cost, HNSW k-NN at 2k queries per second versus 39 brute force, and a two-replica CRDT sync exchanging 30k operations in 0.85 s. Phrase search now answers in 1.4 ms median.</p></div>
+      <div class="card"><h3>Where SQLite is still ahead</h3><p>Batched inserts (529k versus 114k rows per second with relaxed sync; mmdb serialises batches through one WAL lock), indexed filtered queries (12.4k versus 3.4k per second), phrase search (2.8k versus 354 per second), and above all full-scan work: a filtered scan takes 69 ms versus 9 ms and a group-by over 100k documents 283 ms versus 9 ms, because mmdb's pipeline still decodes every document while SQLite reads two typed columns.</p></div>
+      <div class="card"><h3>Second run versus first</h3><p>After the read-path fixes (binary-searchable segment blocks, streaming two-phase scans, posting lists carrying document length, single-pass index build): segment point reads 5.7 times faster, indexed queries 8.9 times, unindexed scans 2.9 times, phrase search 250 times, index build 7 times. The first run is kept in <code>bench/run1/</code>. The remaining gap is the aggregation path, which the planned columnar layout and field pushdown into pipelines address.</p></div>
+    </div>
+  </section>
+
+  <section class="notes">
+    <h2>Notes</h2>
+    <ol id="notes">
+      <li><b>Built in</b> means the capability ships in the default binary or SDK with no separate service. <b>Extension or add-on</b> means a plugin, a paid tier or a separate product is required (pgvector, Redis Stack, Atlas Search, Device Sync).</li>
+      <li><b>Offline-first sync</b> means a device can write while disconnected and later converge with the server and other devices without the application writing merge code. CouchDB exposes conflicting revisions for the app to pick; Firestore applies last write wins per field; mmdb and Realm merge per field with counters and sets.</li>
+      <li><b>Time travel</b> means querying an earlier state of any document with a plain read. SurrealDB has versioned storage in some builds; PostgreSQL needs temporal tables or an extension; MongoDB and the rest need application-level history.</li>
+      <li><b>Live queries</b> means the server keeps a query result current and pushes deltas, not only raw change events. MongoDB and PostgreSQL provide change streams or logical decoding, and the app recomputes.</li>
+      <li><b>Compute near data</b> means user code runs inside the database process in a sandbox. PostgreSQL has trusted procedural languages; mmdb runs WebAssembly with fuel and memory limits; Redis has Lua and Functions.</li>
+      <li><b>Benchmarks</b> below were run on the same laptop with identical workloads in the same process; they measure this implementation against SQLite as the closest embedded peer and are not vendor numbers. Server-class systems were not installed on the machine, so they are absent from the benchmark and present only in the capability matrix.</li>
+      <li><b>Footprint</b> is the installed binary or library size on Linux x86-64 as published, rounded. mmdb is the stripped release build from this repository.</li>
+      <li>mmdb gaps as of this version: no columnar segment layout, search indexes are global rather than per segment, Raft keeps the whole log, MongoDB wire compatibility skips SCRAM and cursors, no TLS termination or encryption at rest. These are listed in <code>docs/ROADMAP.md</code>.</li>
+    </ol>
+  </section>
+
+  <footer>Information on third-party systems reflects their public documentation as of December 2026 and is simplified for a one-page view. Check each vendor for the exact edition and version you plan to use.</footer>
+</main>
+
+<script>
+const COLS = ["mmdb","mongodb","postgres","sqlite","redis","couch","firestore","realm","surreal","duckdb","arango"];
+const PRESETS = {
+  all: COLS,
+  document: ["mmdb","mongodb","couch","firestore","surreal","arango"],
+  embedded: ["mmdb","sqlite","realm","duckdb","couch"],
+  sync: ["mmdb","couch","firestore","realm"],
+  relational: ["mmdb","postgres","sqlite","duckdb"],
+};
+// F = built in, P = partial, E = extension/add-on, N = none. [level, reason]
+const ROWS = [
+  ["group", "Data models"],
+  ["Documents (JSON)", "", [
+    ["F","native unit; inferred shapes"], ["F","BSON documents"], ["F","JSONB with indexes"], ["P","JSON functions over text"], ["E","RedisJSON in Stack"], ["F","JSON documents"], ["F","documents in collections"], ["F","typed objects"], ["F","schemaless records"], ["P","JSON type, analytical"], ["F","JSON documents"]]],
+  ["Key-value", "", [
+    ["F","bytes-keyed collections, TTL"], ["P","by _id"], ["P","by primary key"], ["P","by primary key"], ["F","the core model"], ["P","by _id"], ["P","by document path"], ["P","by primary key"], ["F","record ids"], ["N",""], ["F","key access"]]],
+  ["Graph", "", [
+    ["F","implicit edges from refs, $traverse"], ["P","$graphLookup"], ["E","Apache AGE"], ["N","recursive CTEs only"], ["E","RedisGraph retired 2023"], ["N",""], ["N",""], ["P","object links"], ["F","RELATE edges"], ["E","DuckPGQ"], ["F","native graphs, AQL"]]],
+  ["Vectors (ANN)", "", [
+    ["F","HNSW, filtered k-NN"], ["E","Atlas Vector Search"], ["E","pgvector"], ["E","sqlite-vec, third party"], ["E","Redis Stack search"], ["N",""], ["F","vector search, 2024"], ["N",""], ["F","HNSW, MTREE"], ["E","vss extension"], ["F","ArangoSearch vectors"]]],
+  ["Full-text search", "", [
+    ["F","inverted index, BM25"], ["P","text index; Atlas Search is separate"], ["F","tsvector, GIN"], ["F","FTS5"], ["E","RediSearch in Stack"], ["E","clouseau / nouveau"], ["N",""], ["P","basic text"], ["F","analyzers, BM25"], ["E","fts extension"], ["F","ArangoSearch"]]],
+  ["Geospatial", "", [
+    ["F","geohash cell index, GeoJSON"], ["F","2dsphere"], ["E","PostGIS"], ["E","R*Tree, Geopoly"], ["F","GEO commands"], ["E","GeoCouch"], ["P","geopoint, geohash queries in app"], ["N",""], ["F","geo functions"], ["E","spatial extension"], ["F","geo index"]]],
+  ["Time series", "", [
+    ["F","timeseries collections: time-ordered ids, range planner, retention, $downsample, $rate, fill"], ["F","time series collections"], ["E","TimescaleDB"], ["P","plain tables"], ["E","RedisTimeSeries"], ["N",""], ["N",""], ["N",""], ["P","time functions"], ["F","columnar, fast scans"], ["P","AQL date functions"]]],
+  ["Large binary objects", "", [
+    ["F","content-addressed blob store, streaming"], ["F","GridFS"], ["F","large objects, bytea"], ["P","BLOB up to 1 GB"], ["P","values up to 512 MB"], ["F","attachments"], ["E","Cloud Storage"], ["P","binary fields"], ["P","bytes type"], ["P","BLOB"], ["P","binary in documents"]]],
+
+  ["group", "Deployment"],
+  ["Embedded in-process", "", [
+    ["F","library, C ABI, same engine as server"], ["N",""], ["N",""], ["F","the defining feature"], ["N",""], ["F","PouchDB in browser or Node"], ["N",""], ["F","on device"], ["F","embedded mode"], ["F","in-process"], ["N",""]]],
+  ["Server mode", "", [
+    ["F","HTTP/JSON, SSE, Mongo wire"], ["F","wire protocol"], ["F","wire protocol"], ["N","no network server"], ["F","RESP"], ["F","HTTP"], ["F","managed only"], ["E","Atlas App Services"], ["F","HTTP, WebSocket"], ["N","library only"], ["F","HTTP"]]],
+  ["Single static binary", "", [
+    ["F","8 MB release build"], ["P","~100 MB server"], ["P","~40 MB plus libraries"], ["F","~1 MB library"], ["F","~10 MB"], ["N","Erlang runtime"], ["N","cloud service"], ["P","SDK per platform"], ["F","~100 MB"], ["F","~50 MB library"], ["P","~200 MB"]]],
+  ["Runs in browser or WASM", "", [
+    ["P","JS offline store runs filters, pipelines, k-NN and text locally; the Rust engine itself is not compiled to WASM yet"], ["N",""], ["E","PGlite"], ["F","sql.js, wa-sqlite"], ["N",""], ["F","PouchDB"], ["F","web SDK with cache"], ["F","Realm Web / WASM"], ["F","WASM build"], ["F","DuckDB-Wasm"], ["N",""]]],
+
+  ["group", "Consistency and history"],
+  ["Multi-document ACID transactions", "", [
+    ["F","snapshot isolation, serializable"], ["F","since 4.0"], ["F","full SQL transactions"], ["F","single writer"], ["P","MULTI/EXEC, no rollback"], ["N","per document"], ["F","up to 500 documents"], ["F","on device"], ["F",""], ["F","single process"], ["F","single server; limited in cluster"]]],
+  ["Time travel on any read", "", [
+    ["F","asOf, history, diff per document"], ["N",""], ["E","temporal tables, extensions"], ["N",""], ["N",""], ["P","old revisions until compaction"], ["N",""], ["N",""], ["P","versioned storage in some builds"], ["N",""], ["N",""]]],
+  ["Change streams", "", [
+    ["F","durable log, SSE, resume token"], ["F","change streams"], ["F","logical decoding"], ["P","hooks in-process"], ["F","streams, keyspace events"], ["F","_changes feed"], ["F","listeners"], ["F","notifications"], ["F","live queries"], ["N",""], ["P","WAL tailing"]]],
+  ["Live queries with pushed deltas", "", [
+    ["F","live pipelines, materialized views"], ["P","change streams; app recomputes"], ["P","LISTEN/NOTIFY; app recomputes"], ["N",""], ["P","pub/sub"], ["P","_changes with filters"], ["F","query listeners"], ["F","query results notify"], ["F","LIVE SELECT"], ["N",""], ["N",""]]],
+
+  ["group", "Distribution"],
+  ["Offline-first device sync", "", [
+    ["F","CRDT collections, direct or via REST, JS client"], ["E","Atlas Device Sync, deprecated"], ["E","ElectricSQL, PowerSync"], ["E","PowerSync, cr-sqlite"], ["N",""], ["F","replication protocol, app resolves conflicts"], ["F","offline cache, last write wins"], ["F","field-level merge"], ["N",""], ["N",""], ["N",""]]],
+  ["Automatic conflict resolution", "", [
+    ["F","per-field LWW, counters, add-wins sets"], ["E","Device Sync rules"], ["E","via sync layer"], ["E","cr-sqlite CRDTs"], ["N",""], ["P","deterministic winner; app merges"], ["P","last write wins"], ["F","per field"], ["N",""], ["N",""], ["N",""]]],
+  ["Replication / high availability", "", [
+    ["F","Raft with pre-vote, log compaction, snapshots; static membership"], ["F","replica sets"], ["F","streaming replication"], ["E","Litestream, LiteFS"], ["F","replicas, Sentinel"], ["F","multi-master"], ["F","managed"], ["F","managed"], ["F","TiKV backend"], ["N",""], ["F","cluster"]]],
+  ["Horizontal sharding", "", [
+    ["F","hash sharding by _id through a stateless router; no cross-shard transactions"], ["F","sharded clusters"], ["E","Citus"], ["N",""], ["F","Cluster"], ["F","q shards"], ["F","managed"], ["F","managed"], ["F","TiKV"], ["N",""], ["F","smart graphs"]]],
+
+  ["group", "Query and compute"],
+  ["Query language", "", [
+    ["F","JSON requests and pipeline stages"], ["F","MQL, aggregation"], ["F","SQL"], ["F","SQL"], ["F","commands, Lua"], ["P","Mango, map/reduce"], ["P","structured queries, no joins"], ["P","RQL per object"], ["F","SurrealQL"], ["F","SQL"], ["F","AQL"]]],
+  ["Hybrid search (text + vector + geo + recency)", "", [
+    ["F","$search with rank fusion"], ["E","Atlas Search hybrid"], ["P","compose in SQL"], ["P","compose in SQL"], ["E","Stack hybrid queries"], ["N",""], ["N",""], ["N",""], ["P","compose in SurrealQL"], ["P","compose in SQL"], ["P","ArangoSearch"]]],
+  ["Schema optional with inference", "", [
+    ["F","shapes inferred, JSON Schema optional"], ["F","optional validators"], ["P","JSONB; schema is explicit"], ["P","typed tables; JSON as text"], ["F","schemaless"], ["F","schemaless"], ["F","schemaless"], ["N","schema required"], ["F","schemaless or schemafull"], ["P","typed tables"], ["F","optional schema"]]],
+  ["Compute next to data (sandboxed)", "", [
+    ["F","WASM functions, $fn stage, triggers"], ["E","Atlas Functions"], ["F","PL/pgSQL, trusted languages"], ["P","app-defined functions"], ["F","Lua, Functions"], ["P","design doc JavaScript"], ["E","Cloud Functions"], ["E","App Services"], ["F","SurrealQL functions, scripting"], ["P","macros"], ["F","Foxx microservices"]]],
+  ["Wire compatibility with existing drivers", "", [
+    ["F","MongoDB wire: SCRAM-SHA-256, cursors, CRUD, aggregate, indexes; no sessions"], ["F","own drivers"], ["F","own drivers"], ["F","C library bindings"], ["F","RESP clients"], ["F","HTTP"], ["F","own SDKs"], ["F","own SDKs"], ["P","own SDKs"], ["F","own API"], ["F","own drivers"]]],
+
+  ["group", "Practicalities"],
+  ["License", "", [
+    ["F","Apache-2.0"], ["P","SSPL"], ["F","PostgreSQL License"], ["F","public domain"], ["P","RSALv2 / SSPL; AGPL from 8.0"], ["F","Apache-2.0"], ["N","proprietary"], ["P","Apache-2.0 SDK, service proprietary"], ["P","BSL"], ["F","MIT"], ["P","BSL 1.1"]]],
+  ["Maturity and production use", "", [
+    ["N","new, tests and e2e only"], ["F","15+ years"], ["F","25+ years"], ["F","20+ years"], ["F","15+ years"], ["F","15+ years"], ["F","managed at scale"], ["P","Device Sync end of life announced"], ["P","young, growing"], ["F","widely adopted"], ["F","10+ years"]]],
+];
+
+const LEVEL = { F: ["full","Built in"], P: ["partial","Partial"], E: ["ext","Add-on"], N: ["none","None"] };
+const tbody = document.getElementById("rows");
+for (const row of ROWS) {
+  const tr = document.createElement("tr");
+  if (row[0] === "group") {
+    tr.className = "group";
+    const th = document.createElement("th"); th.scope = "row"; th.textContent = row[1]; tr.appendChild(th);
+    for (const c of COLS) { const td = document.createElement("td"); td.dataset.col = c; if (c === "mmdb") td.className = "mmdb"; tr.appendChild(td); }
+  } else {
+    const [name, sub, cells] = row;
+    const th = document.createElement("th"); th.scope = "row"; th.textContent = name;
+    if (sub) { const s = document.createElement("small"); s.textContent = sub; th.appendChild(s); }
+    tr.appendChild(th);
+    cells.forEach(([lvl, why], i) => {
+      const td = document.createElement("td"); td.dataset.col = COLS[i]; if (COLS[i] === "mmdb") td.className = "mmdb";
+      const wrap = document.createElement("div"); wrap.className = "cell";
+      const chip = document.createElement("span"); chip.className = "chip " + LEVEL[lvl][0]; chip.textContent = LEVEL[lvl][1];
+      wrap.appendChild(chip);
+      if (why) { const w = document.createElement("div"); w.className = "why"; w.textContent = why; wrap.appendChild(w); }
+      td.appendChild(wrap); tr.appendChild(td);
+    });
+  }
+  tbody.appendChild(tr);
+}
+
+const preset = document.getElementById("preset");
+function applyPreset() {
+  const show = new Set(PRESETS[preset.value] || COLS);
+  document.querySelectorAll("[data-col]").forEach(el => el.classList.toggle("hidden", !show.has(el.dataset.col)));
+}
+preset.addEventListener("change", applyPreset);
+const whyBtn = document.getElementById("why");
+whyBtn.addEventListener("click", () => {
+  const on = whyBtn.getAttribute("aria-pressed") !== "true";
+  whyBtn.setAttribute("aria-pressed", String(on));
+  document.querySelectorAll(".why").forEach(el => el.classList.toggle("hidden", !on));
+});
+
+
+const BENCH = {"machine":{"cpu":"Intel(R) Core(TM) i7-8565U CPU @ 1.80GHz","cores":8,"kernel":"Linux version 7.0.0-44-generic","os":"linux"},"date":"2026-12-22T13:09:16.122583944Z","scale":1.0,"results":[{"workload":"W1 insert 100k docs (batches of 1000)","system":"SQLite","mode":"WAL, synchronous=FULL","ops":100000,"elapsed_us":406411,"ops_per_s":246056.3,"p50_us":2733,"p99_us":33893,"notes":"latency per 1000-doc batch"},{"workload":"W1 insert 100k docs (batches of 1000)","system":"SQLite","mode":"WAL, synchronous=NORMAL","ops":100000,"elapsed_us":189153,"ops_per_s":528672.6,"p50_us":1242,"p99_us":18626,"notes":"latency per 1000-doc batch"},{"workload":"W1 insert 100k docs (batches of 1000)","system":"mmdb embedded","mode":"fsync","ops":100000,"elapsed_us":1153702,"ops_per_s":86677.5,"p50_us":11184,"p99_us":17526,"notes":"latency per 1000-doc batch"},{"workload":"W1 insert 100k docs (batches of 1000)","system":"mmdb embedded","mode":"os-buffer","ops":100000,"elapsed_us":876794,"ops_per_s":114051.9,"p50_us":8530,"p99_us":13235,"notes":"latency per 1000-doc batch"},{"workload":"W1 insert 100k docs (batches of 1000)","system":"mmdb http","mode":"os-buffer, loopback","ops":100000,"elapsed_us":1400304,"ops_per_s":71413.1,"p50_us":13795,"p99_us":16746,"notes":"latency per 1000-doc batch"},{"workload":"W2 point read by _id (50k random)","system":"SQLite","mode":"WAL, synchronous=NORMAL","ops":50000,"elapsed_us":178075,"ops_per_s":280780.6,"p50_us":3,"p99_us":7,"notes":"50000 hits; data still in the write buffer (memtable / WAL)"},{"workload":"W2 point read by _id (50k random)","system":"mmdb embedded","mode":"os-buffer","ops":50000,"elapsed_us":245042,"ops_per_s":204046.7,"p50_us":4,"p99_us":8,"notes":"50000 hits; data still in the write buffer (memtable / WAL)"},{"workload":"W2 point read by _id (50k random)","system":"mmdb http","mode":"os-buffer, loopback","ops":50000,"elapsed_us":5867892,"ops_per_s":8520.9,"p50_us":108,"p99_us":250,"notes":"50000 hits; data still in the write buffer (memtable / WAL)"},{"workload":"W2b point read by _id after flush to disk (10k random)","system":"SQLite","mode":"WAL, synchronous=NORMAL","ops":10000,"elapsed_us":35513,"ops_per_s":281587.0,"p50_us":3,"p99_us":6,"notes":"mmdb: segment files + block cache; SQLite: checkpointed B-tree + page cache"},{"workload":"W2b point read by _id after flush to disk (10k random)","system":"mmdb embedded","mode":"os-buffer","ops":10000,"elapsed_us":100656,"ops_per_s":99348.3,"p50_us":5,"p99_us":54,"notes":"mmdb: segment files + block cache; SQLite: checkpointed B-tree + page cache"},{"workload":"W2b point read by _id after flush to disk (10k random)","system":"mmdb http","mode":"os-buffer, loopback","ops":10000,"elapsed_us":1280534,"ops_per_s":7809.2,"p50_us":114,"p99_us":284,"notes":"mmdb: segment files + block cache; SQLite: checkpointed B-tree + page cache"},{"workload":"W3 filtered query user = X and score > Y, no index (100 queries)","system":"SQLite","mode":"WAL, synchronous=NORMAL","ops":100,"elapsed_us":933711,"ops_per_s":107.1,"p50_us":9208,"p99_us":11137,"notes":"full collection/table scan; sampled"},{"workload":"W3 filtered query user = X and score > Y, no index (100 queries)","system":"mmdb embedded","mode":"os-buffer","ops":100,"elapsed_us":6929416,"ops_per_s":14.4,"p50_us":69305,"p99_us":78387,"notes":"full collection/table scan; sampled"},{"workload":"W3 filtered query user = X and score > Y, no index (100 queries)","system":"mmdb http","mode":"os-buffer, loopback","ops":100,"elapsed_us":7960660,"ops_per_s":12.6,"p50_us":79524,"p99_us":85384,"notes":"full collection/table scan; sampled"},{"workload":"W3 filtered query with (user, score) index (5k queries)","system":"SQLite","mode":"WAL, synchronous=NORMAL","ops":5000,"elapsed_us":402534,"ops_per_s":12421.3,"p50_us":79,"p99_us":118,"notes":"index build 78 ms; ~50 rows per query"},{"workload":"W3 filtered query with (user, score) index (5k queries)","system":"mmdb embedded","mode":"os-buffer","ops":5000,"elapsed_us":1461615,"ops_per_s":3420.9,"p50_us":284,"p99_us":501,"notes":"index build 306 ms; ~50 rows per query"},{"workload":"W3 filtered query with (user, score) index (5k queries)","system":"mmdb http","mode":"os-buffer, loopback","ops":5000,"elapsed_us":3850237,"ops_per_s":1298.6,"p50_us":749,"p99_us":1129,"notes":"index build 346 ms; ~50 rows per query"},{"workload":"W4 update 20k docs by id ($inc score)","system":"SQLite","mode":"WAL, synchronous=FULL","ops":20000,"elapsed_us":37841605,"ops_per_s":528.5,"p50_us":1461,"p99_us":3950,"notes":"one document per call"},{"workload":"W4 update 20k docs by id ($inc score)","system":"SQLite","mode":"WAL, synchronous=NORMAL","ops":20000,"elapsed_us":502119,"ops_per_s":39831.2,"p50_us":11,"p99_us":28,"notes":"one document per call"},{"workload":"W4 update 20k docs by id ($inc score)","system":"mmdb embedded","mode":"fsync","ops":20000,"elapsed_us":37496350,"ops_per_s":533.4,"p50_us":1565,"p99_us":2539,"notes":"one document per call"},{"workload":"W4 update 20k docs by id ($inc score)","system":"mmdb embedded","mode":"os-buffer","ops":20000,"elapsed_us":353699,"ops_per_s":56545.3,"p50_us":16,"p99_us":35,"notes":"one document per call"},{"workload":"W4 update 20k docs by id ($inc score)","system":"mmdb http","mode":"os-buffer, loopback","ops":20000,"elapsed_us":2888926,"ops_per_s":6923.0,"p50_us":134,"p99_us":302,"notes":"one document per call"},{"workload":"W5 group by user, avg score, count (full scan, 20 runs)","system":"SQLite","mode":"WAL, synchronous=NORMAL","ops":20,"elapsed_us":179590,"ops_per_s":111.4,"p50_us":8898,"p99_us":9901,"notes":"1000 groups over 100000 rows"},{"workload":"W5 group by user, avg score, count (full scan, 20 runs)","system":"mmdb embedded","mode":"os-buffer","ops":20,"elapsed_us":5734082,"ops_per_s":3.5,"p50_us":282642,"p99_us":338121,"notes":"1000 groups over 100000 rows"},{"workload":"W5 group by user, avg score, count (full scan, 20 runs)","system":"mmdb http","mode":"os-buffer, loopback","ops":20,"elapsed_us":5343243,"ops_per_s":3.7,"p50_us":267447,"p99_us":274813,"notes":"1000 groups over 100000 rows"},{"workload":"W6 full-text two-word phrase search (500 queries, top 20)","system":"SQLite","mode":"WAL, synchronous=NORMAL","ops":500,"elapsed_us":180942,"ops_per_s":2763.3,"p50_us":223,"p99_us":2065,"notes":"20k docs indexed in 84 ms incl. insert; 7.5 hits/query avg; quoted phrase; index read from disk"},{"workload":"W6 full-text two-word phrase search (500 queries, top 20)","system":"mmdb embedded","mode":"os-buffer","ops":500,"elapsed_us":1413275,"ops_per_s":353.8,"p50_us":1428,"p99_us":13146,"notes":"20k docs indexed in 991 ms incl. insert; 3.4 hits/query avg; quoted phrase; index read from disk"},{"workload":"W6 full-text two-word phrase search (500 queries, top 20)","system":"mmdb http","mode":"os-buffer, loopback","ops":500,"elapsed_us":1467788,"ops_per_s":340.6,"p50_us":1637,"p99_us":12547,"notes":"20k docs indexed in 1008 ms incl. insert; 3.4 hits/query avg; quoted phrase; index read from disk"},{"workload":"W7 vector k-NN k=10, 64 dims, 20k vectors, HNSW (1000 queries)","system":"mmdb embedded","mode":"HNSW index","ops":1000,"elapsed_us":507967,"ops_per_s":1968.6,"p50_us":496,"p99_us":680,"notes":"index build 36137 ms; approximate"},{"workload":"W7 vector k-NN k=10, 64 dims, 20k vectors, brute force (50 queries)","system":"mmdb embedded","mode":"no index","ops":50,"elapsed_us":1299976,"ops_per_s":38.5,"p50_us":25842,"p99_us":30346,"notes":"exact scan; SQLite has no native ANN"},{"workload":"W8 time-travel point read asOf (10k reads)","system":"mmdb embedded","mode":"os-buffer","ops":10000,"elapsed_us":35041,"ops_per_s":285380.0,"p50_us":3,"p99_us":7,"notes":"10000/10000 returned the pre-update version; not applicable to SQLite"},{"workload":"W9 CRDT sync: 10k offline updates on each of two replicas","system":"mmdb embedded","mode":"direct peer","ops":30000,"elapsed_us":853537,"ops_per_s":35147.9,"p50_us":853536,"p99_us":853536,"notes":"30000 ops exchanged in one sync call; offline writes took 1163 ms; converged=true; not applicable to SQLite"}]};
+document.getElementById("machine").textContent = `${BENCH.machine.cpu.replace(/\(R\)|\(TM\)|CPU/g, "").replace(/\s+/g, " ").trim()}, ${BENCH.machine.cores} cores, ${BENCH.machine.kernel.replace("Linux version ", "Linux ")}, ${BENCH.date.slice(0, 10)}`;
+const fmt = (n) => n >= 1000 ? Math.round(n).toLocaleString("en-US") : (Math.round(n * 10) / 10).toLocaleString("en-US");
+const benchRows = document.getElementById("bench-rows");
+function renderBench(mode) {
+  benchRows.textContent = "";
+  let lastW = null;
+  for (const r of BENCH.results) {
+    const sys = r.system.toLowerCase();
+    const durable = /fsync|FULL/.test(r.mode);
+    if (mode === "embedded" && sys.includes("http")) continue;
+    if (mode === "durable" && !durable && /insert|update/.test(r.workload)) continue;
+    const tr = document.createElement("tr");
+    const th = document.createElement("th"); th.scope = "row"; th.textContent = r.workload === lastW ? "" : r.workload; lastW = r.workload; tr.appendChild(th);
+    const cells = [r.system, r.mode, fmt(r.ops_per_s), fmt(r.p50_us), fmt(r.p99_us), r.notes];
+    cells.forEach((c, i) => { const td = document.createElement("td"); td.textContent = c; if (i >= 2 && i <= 4) { td.style.textAlign = "right"; td.style.fontVariantNumeric = "tabular-nums"; } if (sys.startsWith("mmdb")) td.classList.add("mmdb"); tr.appendChild(td); });
+    if (sys.startsWith("mmdb")) th.classList.add("mmdb");
+    benchRows.appendChild(tr);
+  }
+}
+renderBench("all");
+document.getElementById("bench-mode").addEventListener("change", (e) => renderBench(e.target.value));
+
+addEventListener("claude:export", e => {
+  const rows = [];
+  for (const row of ROWS) {
+    if (row[0] === "group") continue;
+    const rec = { Capability: row[0] };
+    row[2].forEach(([lvl, why], i) => { rec[COLS[i]] = LEVEL[lvl][1] + (why ? " (" + why + ")" : ""); });
+    rows.push(rec);
+  }
+  e.detail.setRows("#matrix", rows);
+  e.detail.setRows("#bench", BENCH.results.map(r => ({ Workload: r.workload, System: r.system, Mode: r.mode, "ops/s": r.ops_per_s, "p50 us": r.p50_us, "p99 us": r.p99_us, Notes: r.notes })));
+});
+</script>
+</body>
+</html>

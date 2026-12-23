@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Replication with Raft | mmdb docs</title>
+<meta name="claude:search" content="The mmdb documentation site: getting started, concepts, guides with curl, CLI and JavaScript tabs, operations, reference, architecture and benchmarks for the mmdb multi-model NoSQL database. Readers browse the sidebar, search pages and copy code samples. It looks like a typical product documentation site.">
+<meta name="description" content="Three or five servers replicate every commit; followers serve reads and point writers at the leader.">
+<link rel="stylesheet" href="../docs.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script>try{var t=localStorage.getItem("mmdb-docs-theme");if(t&&t!=="system")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header class="topbar">
+  <button type="button" class="menu-btn" id="menu-btn" aria-label="Open navigation" aria-expanded="false"><span></span><span></span><span></span></button>
+  <a class="brand" href="../index.html"><span class="brand-mark">mmdb</span><span class="brand-sub">docs</span></a>
+  <div class="search" id="search">
+    <input id="search-input" type="search" placeholder="Search docs (press / to focus)" aria-label="Search documentation" autocomplete="off">
+    <div class="search-results" id="search-results" role="listbox" hidden></div>
+  </div>
+  <div class="topbar-right">
+    <a class="top-link" href="../../ui/">Console</a>
+    <a class="top-link" href="../reference/http-api.html">API</a>
+    <button type="button" class="theme-btn" id="theme-btn" aria-label="Switch theme" title="Theme: system">Theme</button>
+  </div>
+</header>
+<div class="layout">
+  <nav class="sidebar" id="sidebar" aria-label="Documentation">
+    <div class="sidebar-inner">
+      <div class="version">v0.2 · 2026-12-22</div>
+      <details class="nav-section"><summary>Introduction</summary><ul><li><a href="../introduction/overview.html">What is mmdb</a></li><li><a href="../introduction/when-to-use.html">When to use mmdb</a></li><li><a href="../introduction/features.html">Feature overview</a></li><li><a href="../introduction/comparison.html">Comparison with other databases</a></li></ul></details><details class="nav-section"><summary>Getting started</summary><ul><li><a href="../getting-started/install.html">Install and build</a></li><li><a href="../getting-started/first-server.html">Start a server</a></li><li><a href="../getting-started/first-documents.html">Your first documents</a></li><li><a href="../getting-started/cli.html">The mmdb command line</a></li><li><a href="../getting-started/js-client.html">The JavaScript client</a></li><li><a href="../getting-started/web-console.html">The web console</a></li></ul></details><details class="nav-section"><summary>Concepts</summary><ul><li><a href="../concepts/documents-and-extended-json.html">Documents and extended JSON</a></li><li><a href="../concepts/databases-and-collections.html">Databases and collections</a></li><li><a href="../concepts/shapes.html">Shapes</a></li><li><a href="../concepts/keys-and-ids.html">Keys and ids</a></li><li><a href="../concepts/transactions.html">Transactions and isolation</a></li><li><a href="../concepts/time-travel.html">Time travel</a></li><li><a href="../concepts/change-log.html">Change log and reactivity</a></li><li><a href="../concepts/mergeable-collections.html">Mergeable collections and CRDTs</a></li><li><a href="../concepts/security-model.html">Security model</a></li></ul></details><details class="nav-section"><summary>Guides</summary><ul><li><a href="../guides/crud.html">Create, read, update, delete</a></li><li><a href="../guides/filters.html">Filters</a></li><li><a href="../guides/update-operators.html">Update operators</a></li><li><a href="../guides/projections-and-sort.html">Projections, sorting and paging</a></li><li><a href="../guides/pipelines.html">Aggregation pipelines</a></li><li><a href="../guides/hybrid-search.html">Full-text and hybrid search</a></li><li><a href="../guides/vectors.html">Vector search</a></li><li><a href="../guides/graph.html">Graph traversal</a></li><li><a href="../guides/geo.html">Geospatial queries</a></li><li><a href="../guides/time-series.html">Time series</a></li><li><a href="../guides/key-value.html">Key-value and TTL</a></li><li><a href="../guides/blobs.html">Blobs and files</a></li><li><a href="../guides/live-and-changes.html">Live pipelines and change streams</a></li><li><a href="../guides/offline-sync.html">Offline-first sync</a></li><li><a href="../guides/wasm-functions.html">WASM functions and triggers</a></li><li><a href="../guides/validation.html">Validation with JSON Schema</a></li><li><a href="../guides/indexes-and-explain.html">Indexes and the planner</a></li></ul></details><details class="nav-section" open><summary>Operations</summary><ul><li><a href="../operations/serve.html">Serving and configuration</a></li><li><a href="../operations/auth-and-rbac.html">Authentication and access control</a></li><li><a href="../operations/metrics.html">Metrics and monitoring</a></li><li><a href="../operations/backup-and-restore.html">Backup, restore and point-in-time recovery</a></li><li><a href="../operations/raft.html" class="active" aria-current="page">Replication with Raft</a></li><li><a href="../operations/router.html">Sharding with the router</a></li><li><a href="../operations/mongo.html">MongoDB wire protocol compatibility</a></li><li><a href="../operations/maintenance.html">Maintenance, TTL and retention</a></li><li><a href="../operations/troubleshooting.html">Troubleshooting</a></li></ul></details><details class="nav-section"><summary>Reference</summary><ul><li><a href="../reference/request-ops.html">Request operations</a></li><li><a href="../reference/filter-operators.html">Filter operators</a></li><li><a href="../reference/update-operators.html">Update operators</a></li><li><a href="../reference/expressions.html">Expression operators</a></li><li><a href="../reference/pipeline-stages.html">Pipeline stages and accumulators</a></li><li><a href="../reference/extended-json.html">Extended JSON</a></li><li><a href="../reference/http-api.html">HTTP API</a></li><li><a href="../reference/cli.html">CLI reference</a></li><li><a href="../reference/js-client.html">JavaScript client API</a></li><li><a href="../reference/errors.html">Error codes</a></li><li><a href="../reference/limits.html">Limits and defaults</a></li></ul></details><details class="nav-section"><summary>Architecture</summary><ul><li><a href="../architecture/storage-kernel.html">Storage kernel</a></li><li><a href="../architecture/engine.html">Engine</a></li><li><a href="../architecture/decisions.html">Design decisions</a></li></ul></details><details class="nav-section"><summary>Benchmarks</summary><ul><li><a href="../benchmarks/results.html">Benchmark results</a></li></ul></details><details class="nav-section"><summary>Roadmap</summary><ul><li><a href="../roadmap/roadmap.html">Roadmap</a></li></ul></details>
+    </div>
+  </nav>
+  <div class="sidebar-backdrop" id="backdrop"></div>
+  <main class="content" id="content">
+    <div class="crumbs"><a href="../index.html">Docs</a> <span>/</span> <span>Operations</span></div>
+    <article class="prose">
+<h1>Replication with Raft</h1><p class="lede">Three or five servers replicate every commit; followers serve reads and point writers at the leader.</p><h2 id="start-a-group">Start a group<a class="anchor" href="#start-a-group" aria-label="Link to this section">#</a></h2>
+<div class="code"><div class="code-head"><span>Shell</span><button type="button" class="copy" aria-label="Copy code">Copy</button></div><pre><code class="lang-sh"># node 1
+mmdb serve ./n1 --listen 10.0.0.1:7777 --raft-id 1 --raft-listen 10.0.0.1:7791 --raft-peers 2=10.0.0.2:7791,3=10.0.0.3:7791
+# node 2
+mmdb serve ./n2 --listen 10.0.0.2:7777 --raft-id 2 --raft-listen 10.0.0.2:7791 --raft-peers 1=10.0.0.1:7791,3=10.0.0.3:7791
+# node 3
+mmdb serve ./n3 --listen 10.0.0.3:7777 --raft-id 3 --raft-listen 10.0.0.3:7791 --raft-peers 1=10.0.0.1:7791,2=10.0.0.2:7791</code></pre></div>
+<p>Within a second a leader is elected. Writes go to the leader; a write on a follower answers:</p>
+<div class="code"><div class="code-head"><span>Text</span><button type="button" class="copy" aria-label="Copy code">Copy</button></div><pre><code class="lang-text">HTTP/1.1 503 Service Unavailable
+X-Mmdb-Leader: 1@10.0.0.1:7791
+{&quot;error&quot;: {&quot;code&quot;: &quot;read_only&quot;, &quot;message&quot;: &quot;store is read-only (replica or follower)&quot;, &quot;status&quot;: 503, &quot;leader&quot;: &quot;1@10.0.0.1:7791&quot;}}</code></pre></div>
+<p>Clients retry against the leader. The console's Cluster view shows the state.</p>
+<h2 id="how-it-works">How it works<a class="anchor" href="#how-it-works" aria-label="Link to this section">#</a></h2>
+<ul><li>The leader runs each commit through a hook that appends the batch to its Raft log (<code>&lt;store&gt;/raft/log.bin</code>, fsynced) and waits for a majority before the local write.</li><li>Followers apply committed batches with the leader's timestamps, so time travel and the change log are identical across the group; they reload the catalog when it changes.</li><li>Elections use randomised 150 to 300 ms timeouts, 50 ms heartbeats and a pre-vote round, so a restarted or partitioned node cannot depose a healthy leader.</li><li>Log compaction keeps a tail (<code>keep_tail</code>, 1000 entries) beyond what every live peer has applied.</li><li>A peer that needs compacted entries receives a state snapshot streamed in 4 MB chunks and continues from there; it keeps the current state but loses history older than the snapshot.</li><li>The applied index is persisted so a restarted node resumes rather than replaying.</li></ul>
+<h2 id="reads">Reads<a class="anchor" href="#reads" aria-label="Link to this section">#</a></h2>
+<p>Followers serve reads from their own copy and may lag by the replication delay. Read from the leader when you need read-your-writes.</p>
+<h2 id="limitations">Limitations<a class="anchor" href="#limitations" aria-label="Link to this section">#</a></h2>
+<p>Static membership (no runtime add or remove of peers), no leader leases, full-scan snapshots. Mergeable-collection sync is independent of Raft and works between any two stores or groups.</p>
+<h2 id="checklist">Checklist<a class="anchor" href="#checklist" aria-label="Link to this section">#</a></h2>
+<ul><li>Odd group sizes (3 or 5).</li><li>Separate disks per node; the log is fsynced on every append.</li><li>Expose the Raft port only inside the cluster network.</li></ul><div class="pager"><a class="pager-prev" href="../operations/backup-and-restore.html"><span>Previous</span>Backup, restore and point-in-time recovery</a><a class="pager-next" href="../operations/router.html"><span>Next</span>Sharding with the router</a></div>
+    </article>
+  </main>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><div class="toc-title">On this page</div><ul><li class="toc-2"><a href="#start-a-group">Start a group</a></li><li class="toc-2"><a href="#how-it-works">How it works</a></li><li class="toc-2"><a href="#reads">Reads</a></li><li class="toc-2"><a href="#limitations">Limitations</a></li><li class="toc-2"><a href="#checklist">Checklist</a></li></ul></nav></aside>
+</div>
+<footer class="footer">mmdb is Apache-2.0 licensed. Documentation generated from the repository's docs/site sources.</footer>
+<script src="../docs.js" data-prefix="../"></script>
+</body>
+</html>

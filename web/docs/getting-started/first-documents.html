@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Your first documents | mmdb docs</title>
+<meta name="claude:search" content="The mmdb documentation site: getting started, concepts, guides with curl, CLI and JavaScript tabs, operations, reference, architecture and benchmarks for the mmdb multi-model NoSQL database. Readers browse the sidebar, search pages and copy code samples. It looks like a typical product documentation site.">
+<meta name="description" content="Insert, query, update and time-travel in five minutes with curl.">
+<link rel="stylesheet" href="../docs.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script>try{var t=localStorage.getItem("mmdb-docs-theme");if(t&&t!=="system")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header class="topbar">
+  <button type="button" class="menu-btn" id="menu-btn" aria-label="Open navigation" aria-expanded="false"><span></span><span></span><span></span></button>
+  <a class="brand" href="../index.html"><span class="brand-mark">mmdb</span><span class="brand-sub">docs</span></a>
+  <div class="search" id="search">
+    <input id="search-input" type="search" placeholder="Search docs (press / to focus)" aria-label="Search documentation" autocomplete="off">
+    <div class="search-results" id="search-results" role="listbox" hidden></div>
+  </div>
+  <div class="topbar-right">
+    <a class="top-link" href="../../ui/">Console</a>
+    <a class="top-link" href="../reference/http-api.html">API</a>
+    <button type="button" class="theme-btn" id="theme-btn" aria-label="Switch theme" title="Theme: system">Theme</button>
+  </div>
+</header>
+<div class="layout">
+  <nav class="sidebar" id="sidebar" aria-label="Documentation">
+    <div class="sidebar-inner">
+      <div class="version">v0.2 · 2026-12-22</div>
+      <details class="nav-section"><summary>Introduction</summary><ul><li><a href="../introduction/overview.html">What is mmdb</a></li><li><a href="../introduction/when-to-use.html">When to use mmdb</a></li><li><a href="../introduction/features.html">Feature overview</a></li><li><a href="../introduction/comparison.html">Comparison with other databases</a></li></ul></details><details class="nav-section" open><summary>Getting started</summary><ul><li><a href="../getting-started/install.html">Install and build</a></li><li><a href="../getting-started/first-server.html">Start a server</a></li><li><a href="../getting-started/first-documents.html" class="active" aria-current="page">Your first documents</a></li><li><a href="../getting-started/cli.html">The mmdb command line</a></li><li><a href="../getting-started/js-client.html">The JavaScript client</a></li><li><a href="../getting-started/web-console.html">The web console</a></li></ul></details><details class="nav-section"><summary>Concepts</summary><ul><li><a href="../concepts/documents-and-extended-json.html">Documents and extended JSON</a></li><li><a href="../concepts/databases-and-collections.html">Databases and collections</a></li><li><a href="../concepts/shapes.html">Shapes</a></li><li><a href="../concepts/keys-and-ids.html">Keys and ids</a></li><li><a href="../concepts/transactions.html">Transactions and isolation</a></li><li><a href="../concepts/time-travel.html">Time travel</a></li><li><a href="../concepts/change-log.html">Change log and reactivity</a></li><li><a href="../concepts/mergeable-collections.html">Mergeable collections and CRDTs</a></li><li><a href="../concepts/security-model.html">Security model</a></li></ul></details><details class="nav-section"><summary>Guides</summary><ul><li><a href="../guides/crud.html">Create, read, update, delete</a></li><li><a href="../guides/filters.html">Filters</a></li><li><a href="../guides/update-operators.html">Update operators</a></li><li><a href="../guides/projections-and-sort.html">Projections, sorting and paging</a></li><li><a href="../guides/pipelines.html">Aggregation pipelines</a></li><li><a href="../guides/hybrid-search.html">Full-text and hybrid search</a></li><li><a href="../guides/vectors.html">Vector search</a></li><li><a href="../guides/graph.html">Graph traversal</a></li><li><a href="../guides/geo.html">Geospatial queries</a></li><li><a href="../guides/time-series.html">Time series</a></li><li><a href="../guides/key-value.html">Key-value and TTL</a></li><li><a href="../guides/blobs.html">Blobs and files</a></li><li><a href="../guides/live-and-changes.html">Live pipelines and change streams</a></li><li><a href="../guides/offline-sync.html">Offline-first sync</a></li><li><a href="../guides/wasm-functions.html">WASM functions and triggers</a></li><li><a href="../guides/validation.html">Validation with JSON Schema</a></li><li><a href="../guides/indexes-and-explain.html">Indexes and the planner</a></li></ul></details><details class="nav-section"><summary>Operations</summary><ul><li><a href="../operations/serve.html">Serving and configuration</a></li><li><a href="../operations/auth-and-rbac.html">Authentication and access control</a></li><li><a href="../operations/metrics.html">Metrics and monitoring</a></li><li><a href="../operations/backup-and-restore.html">Backup, restore and point-in-time recovery</a></li><li><a href="../operations/raft.html">Replication with Raft</a></li><li><a href="../operations/router.html">Sharding with the router</a></li><li><a href="../operations/mongo.html">MongoDB wire protocol compatibility</a></li><li><a href="../operations/maintenance.html">Maintenance, TTL and retention</a></li><li><a href="../operations/troubleshooting.html">Troubleshooting</a></li></ul></details><details class="nav-section"><summary>Reference</summary><ul><li><a href="../reference/request-ops.html">Request operations</a></li><li><a href="../reference/filter-operators.html">Filter operators</a></li><li><a href="../reference/update-operators.html">Update operators</a></li><li><a href="../reference/expressions.html">Expression operators</a></li><li><a href="../reference/pipeline-stages.html">Pipeline stages and accumulators</a></li><li><a href="../reference/extended-json.html">Extended JSON</a></li><li><a href="../reference/http-api.html">HTTP API</a></li><li><a href="../reference/cli.html">CLI reference</a></li><li><a href="../reference/js-client.html">JavaScript client API</a></li><li><a href="../reference/errors.html">Error codes</a></li><li><a href="../reference/limits.html">Limits and defaults</a></li></ul></details><details class="nav-section"><summary>Architecture</summary><ul><li><a href="../architecture/storage-kernel.html">Storage kernel</a></li><li><a href="../architecture/engine.html">Engine</a></li><li><a href="../architecture/decisions.html">Design decisions</a></li></ul></details><details class="nav-section"><summary>Benchmarks</summary><ul><li><a href="../benchmarks/results.html">Benchmark results</a></li></ul></details><details class="nav-section"><summary>Roadmap</summary><ul><li><a href="../roadmap/roadmap.html">Roadmap</a></li></ul></details>
+    </div>
+  </nav>
+  <div class="sidebar-backdrop" id="backdrop"></div>
+  <main class="content" id="content">
+    <div class="crumbs"><a href="../index.html">Docs</a> <span>/</span> <span>Getting started</span></div>
+    <article class="prose">
+<h1>Your first documents</h1><p class="lede">Insert, query, update and time-travel in five minutes with curl.</p><p>Every operation is a JSON request document sent to <code>POST /v1/db</code>. No <code>Content-Type</code> header is needed.</p>
+<h2 id="insert">Insert<a class="anchor" href="#insert" aria-label="Link to this section">#</a></h2>
+<div class="code"><div class="code-head"><span>Shell</span><button type="button" class="copy" aria-label="Copy code">Copy</button></div><pre><code class="lang-sh">curl -s -XPOST localhost:7777/v1/db -d '{
+  &quot;insert&quot;: &quot;users&quot;,
+  &quot;docs&quot;: [
+    {&quot;_id&quot;: &quot;u1&quot;, &quot;name&quot;: &quot;Ada&quot;, &quot;age&quot;: 36, &quot;tags&quot;: [&quot;math&quot;, &quot;eng&quot;], &quot;addr&quot;: {&quot;city&quot;: &quot;London&quot;}},
+    {&quot;_id&quot;: &quot;u2&quot;, &quot;name&quot;: &quot;Grace&quot;, &quot;age&quot;: 45, &quot;tags&quot;: [&quot;navy&quot;, &quot;eng&quot;]},
+    {&quot;name&quot;: &quot;Linus&quot;, &quot;age&quot;: 28, &quot;tags&quot;: [&quot;os&quot;]}
+  ]
+}'</code></pre></div>
+<div class="code"><div class="code-head"><span>JSON</span><button type="button" class="copy" aria-label="Copy code">Copy</button></div><pre><code class="lang-json">{&quot;ids&quot;: [&quot;u1&quot;, &quot;u2&quot;, &quot;0193c2f4-8b1e-7c1f-9a8e-3d2a1f0b6c55&quot;], &quot;inserted&quot;: 3}</code></pre></div>
+<p>The collection was created on first insert. A document without <code>_id</code> received a UUIDv7.</p>
+<h2 id="find">Find<a class="anchor" href="#find" aria-label="Link to this section">#</a></h2>
+<div class="code"><div class="code-head"><span>Shell</span><button type="button" class="copy" aria-label="Copy code">Copy</button></div><pre><code class="lang-sh">curl -s -XPOST localhost:7777/v1/db -d '{&quot;find&quot;: &quot;users&quot;, &quot;filter&quot;: {&quot;tags&quot;: &quot;eng&quot;, &quot;age&quot;: {&quot;$gte&quot;: 30}}, &quot;sort&quot;: {&quot;age&quot;: -1}, &quot;project&quot;: {&quot;name&quot;: 1, &quot;age&quot;: 1}}'</code></pre></div>
+<div class="code"><div class="code-head"><span>JSON</span><button type="button" class="copy" aria-label="Copy code">Copy</button></div><pre><code class="lang-json">{&quot;docs&quot;: [{&quot;_id&quot;: &quot;u2&quot;, &quot;age&quot;: 45, &quot;name&quot;: &quot;Grace&quot;}, {&quot;_id&quot;: &quot;u1&quot;, &quot;age&quot;: 36, &quot;name&quot;: &quot;Ada&quot;}]}</code></pre></div>
+<p><code>tags: &quot;eng&quot;</code> matches documents whose array contains the value. Filters, projections and sort are described in the <a href="../guides/filters.html">guides</a>.</p>
+<h2 id="update">Update<a class="anchor" href="#update" aria-label="Link to this section">#</a></h2>
+<div class="code"><div class="code-head"><span>Shell</span><button type="button" class="copy" aria-label="Copy code">Copy</button></div><pre><code class="lang-sh">curl -s -XPOST localhost:7777/v1/db -d '{&quot;update&quot;: &quot;users&quot;, &quot;filter&quot;: {&quot;_id&quot;: &quot;u1&quot;}, &quot;patch&quot;: {&quot;$inc&quot;: {&quot;visits&quot;: 1}, &quot;$set&quot;: {&quot;addr.country&quot;: &quot;UK&quot;}}}'</code></pre></div>
+<p>The update operators go in <code>patch</code>, because <code>update</code> names the collection.</p>
+<h2 id="aggregate">Aggregate<a class="anchor" href="#aggregate" aria-label="Link to this section">#</a></h2>
+<div class="code"><div class="code-head"><span>Shell</span><button type="button" class="copy" aria-label="Copy code">Copy</button></div><pre><code class="lang-sh">curl -s -XPOST localhost:7777/v1/db -d '{&quot;aggregate&quot;: &quot;users&quot;, &quot;pipeline&quot;: [
+  {&quot;$unwind&quot;: &quot;$tags&quot;},
+  {&quot;$group&quot;: {&quot;_id&quot;: &quot;$tags&quot;, &quot;people&quot;: {&quot;$push&quot;: &quot;$name&quot;}, &quot;avgAge&quot;: {&quot;$avg&quot;: &quot;$age&quot;}}},
+  {&quot;$sort&quot;: {&quot;_id&quot;: 1}}
+]}'</code></pre></div>
+<h2 id="time-travel">Time travel<a class="anchor" href="#time-travel" aria-label="Link to this section">#</a></h2>
+<div class="code"><div class="code-head"><span>Shell</span><button type="button" class="copy" aria-label="Copy code">Copy</button></div><pre><code class="lang-sh">T1=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+curl -s -XPOST localhost:7777/v1/db -d '{&quot;update&quot;: &quot;users&quot;, &quot;filter&quot;: {&quot;_id&quot;: &quot;u1&quot;}, &quot;patch&quot;: {&quot;$set&quot;: {&quot;age&quot;: 37}}}' &gt;/dev/null
+curl -s -XPOST localhost:7777/v1/db -d &quot;{\&quot;findOne\&quot;: \&quot;users\&quot;, \&quot;filter\&quot;: {\&quot;_id\&quot;: \&quot;u1\&quot;}, \&quot;asOf\&quot;: \&quot;$T1\&quot;}&quot;
+curl -s -XPOST localhost:7777/v1/db -d '{&quot;history&quot;: &quot;users&quot;, &quot;id&quot;: &quot;u1&quot;}'</code></pre></div>
+<p>The first read returns the age before the update; <code>history</code> lists every retained version.</p>
+<h2 id="watch-changes">Watch changes<a class="anchor" href="#watch-changes" aria-label="Link to this section">#</a></h2>
+<div class="code"><div class="code-head"><span>Shell</span><button type="button" class="copy" aria-label="Copy code">Copy</button></div><pre><code class="lang-sh">curl -N 'localhost:7777/v1/changes?since=0&amp;collection=users'</code></pre></div>
+<p>Leave it running and insert in another terminal: the events arrive as Server-Sent Events.</p>
+<h2 id="next">Next<a class="anchor" href="#next" aria-label="Link to this section">#</a></h2>
+<ul><li>Do the same from the <a href="cli.html">CLI</a> or the <a href="js-client.html">JavaScript client</a>.</li><li>Open the <a href="web-console.html">web console</a> to browse what you created.</li></ul><div class="pager"><a class="pager-prev" href="../getting-started/first-server.html"><span>Previous</span>Start a server</a><a class="pager-next" href="../getting-started/cli.html"><span>Next</span>The mmdb command line</a></div>
+    </article>
+  </main>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><div class="toc-title">On this page</div><ul><li class="toc-2"><a href="#insert">Insert</a></li><li class="toc-2"><a href="#find">Find</a></li><li class="toc-2"><a href="#update">Update</a></li><li class="toc-2"><a href="#aggregate">Aggregate</a></li><li class="toc-2"><a href="#time-travel">Time travel</a></li><li class="toc-2"><a href="#watch-changes">Watch changes</a></li><li class="toc-2"><a href="#next">Next</a></li></ul></nav></aside>
+</div>
+<footer class="footer">mmdb is Apache-2.0 licensed. Documentation generated from the repository's docs/site sources.</footer>
+<script src="../docs.js" data-prefix="../"></script>
+</body>
+</html>

@@ -1,0 +1,19 @@
+[package]
+name = "mmdb-router"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+mmdb-core = { path = "../mmdb-core" }
+mmdb-types = { path = "../mmdb-types" }
+mmdb-kernel = { path = "../mmdb-kernel" }
+axum = { workspace = true }
+tokio = { workspace = true }
+serde_json = { workspace = true }
+anyhow = { workspace = true }
+ureq = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+mmdb-server = { path = "../mmdb-server" }

@@ -1,0 +1,48 @@
+[workspace]
+resolver = "2"
+members = [
+  "crates/mmdb-types",
+  "crates/mmdb-kernel",
+  "crates/mmdb-core",
+  "crates/mmdb-server",
+  "crates/mmdb-cli",
+  "crates/mmdb-router",
+  "crates/mmdb-mongo",
+  "crates/mmdb-repl",
+  "crates/mmdb-bench",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+thiserror = "2"
+anyhow = "1"
+parking_lot = "0.12"
+crc32fast = "1"
+blake3 = "1"
+uuid = { version = "1", features = ["v4", "v7"] }
+base64 = "0.22"
+hex = "0.4"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "io-util", "net", "signal"] }
+axum = { version = "0.7", features = ["json", "macros"] }
+tokio-stream = { version = "0.1", features = ["sync"] }
+futures-util = "0.3"
+clap = { version = "4", features = ["derive"] }
+ureq = { version = "2", default-features = false, features = ["json"] }
+
+# Keep the target directory small: this machine is short on disk.
+[profile.dev]
+debug = 0
+incremental = false
+opt-level = 1
+
+[profile.release]
+debug = 0
+lto = "thin"
+codegen-units = 4
+strip = true

@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Start a server | mmdb docs</title>
+<meta name="claude:search" content="The mmdb documentation site: getting started, concepts, guides with curl, CLI and JavaScript tabs, operations, reference, architecture and benchmarks for the mmdb multi-model NoSQL database. Readers browse the sidebar, search pages and copy code samples. It looks like a typical product documentation site.">
+<meta name="description" content="Serve a store over HTTP, open the console, and understand the files mmdb creates.">
+<link rel="stylesheet" href="../docs.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script>try{var t=localStorage.getItem("mmdb-docs-theme");if(t&&t!=="system")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header class="topbar">
+  <button type="button" class="menu-btn" id="menu-btn" aria-label="Open navigation" aria-expanded="false"><span></span><span></span><span></span></button>
+  <a class="brand" href="../index.html"><span class="brand-mark">mmdb</span><span class="brand-sub">docs</span></a>
+  <div class="search" id="search">
+    <input id="search-input" type="search" placeholder="Search docs (press / to focus)" aria-label="Search documentation" autocomplete="off">
+    <div class="search-results" id="search-results" role="listbox" hidden></div>
+  </div>
+  <div class="topbar-right">
+    <a class="top-link" href="../../ui/">Console</a>
+    <a class="top-link" href="../reference/http-api.html">API</a>
+    <button type="button" class="theme-btn" id="theme-btn" aria-label="Switch theme" title="Theme: system">Theme</button>
+  </div>
+</header>
+<div class="layout">
+  <nav class="sidebar" id="sidebar" aria-label="Documentation">
+    <div class="sidebar-inner">
+      <div class="version">v0.2 · 2026-12-22</div>
+      <details class="nav-section"><summary>Introduction</summary><ul><li><a href="../introduction/overview.html">What is mmdb</a></li><li><a href="../introduction/when-to-use.html">When to use mmdb</a></li><li><a href="../introduction/features.html">Feature overview</a></li><li><a href="../introduction/comparison.html">Comparison with other databases</a></li></ul></details><details class="nav-section" open><summary>Getting started</summary><ul><li><a href="../getting-started/install.html">Install and build</a></li><li><a href="../getting-started/first-server.html" class="active" aria-current="page">Start a server</a></li><li><a href="../getting-started/first-documents.html">Your first documents</a></li><li><a href="../getting-started/cli.html">The mmdb command line</a></li><li><a href="../getting-started/js-client.html">The JavaScript client</a></li><li><a href="../getting-started/web-console.html">The web console</a></li></ul></details><details class="nav-section"><summary>Concepts</summary><ul><li><a href="../concepts/documents-and-extended-json.html">Documents and extended JSON</a></li><li><a href="../concepts/databases-and-collections.html">Databases and collections</a></li><li><a href="../concepts/shapes.html">Shapes</a></li><li><a href="../concepts/keys-and-ids.html">Keys and ids</a></li><li><a href="../concepts/transactions.html">Transactions and isolation</a></li><li><a href="../concepts/time-travel.html">Time travel</a></li><li><a href="../concepts/change-log.html">Change log and reactivity</a></li><li><a href="../concepts/mergeable-collections.html">Mergeable collections and CRDTs</a></li><li><a href="../concepts/security-model.html">Security model</a></li></ul></details><details class="nav-section"><summary>Guides</summary><ul><li><a href="../guides/crud.html">Create, read, update, delete</a></li><li><a href="../guides/filters.html">Filters</a></li><li><a href="../guides/update-operators.html">Update operators</a></li><li><a href="../guides/projections-and-sort.html">Projections, sorting and paging</a></li><li><a href="../guides/pipelines.html">Aggregation pipelines</a></li><li><a href="../guides/hybrid-search.html">Full-text and hybrid search</a></li><li><a href="../guides/vectors.html">Vector search</a></li><li><a href="../guides/graph.html">Graph traversal</a></li><li><a href="../guides/geo.html">Geospatial queries</a></li><li><a href="../guides/time-series.html">Time series</a></li><li><a href="../guides/key-value.html">Key-value and TTL</a></li><li><a href="../guides/blobs.html">Blobs and files</a></li><li><a href="../guides/live-and-changes.html">Live pipelines and change streams</a></li><li><a href="../guides/offline-sync.html">Offline-first sync</a></li><li><a href="../guides/wasm-functions.html">WASM functions and triggers</a></li><li><a href="../guides/validation.html">Validation with JSON Schema</a></li><li><a href="../guides/indexes-and-explain.html">Indexes and the planner</a></li></ul></details><details class="nav-section"><summary>Operations</summary><ul><li><a href="../operations/serve.html">Serving and configuration</a></li><li><a href="../operations/auth-and-rbac.html">Authentication and access control</a></li><li><a href="../operations/metrics.html">Metrics and monitoring</a></li><li><a href="../operations/backup-and-restore.html">Backup, restore and point-in-time recovery</a></li><li><a href="../operations/raft.html">Replication with Raft</a></li><li><a href="../operations/router.html">Sharding with the router</a></li><li><a href="../operations/mongo.html">MongoDB wire protocol compatibility</a></li><li><a href="../operations/maintenance.html">Maintenance, TTL and retention</a></li><li><a href="../operations/troubleshooting.html">Troubleshooting</a></li></ul></details><details class="nav-section"><summary>Reference</summary><ul><li><a href="../reference/request-ops.html">Request operations</a></li><li><a href="../reference/filter-operators.html">Filter operators</a></li><li><a href="../reference/update-operators.html">Update operators</a></li><li><a href="../reference/expressions.html">Expression operators</a></li><li><a href="../reference/pipeline-stages.html">Pipeline stages and accumulators</a></li><li><a href="../reference/extended-json.html">Extended JSON</a></li><li><a href="../reference/http-api.html">HTTP API</a></li><li><a href="../reference/cli.html">CLI reference</a></li><li><a href="../reference/js-client.html">JavaScript client API</a></li><li><a href="../reference/errors.html">Error codes</a></li><li><a href="../reference/limits.html">Limits and defaults</a></li></ul></details><details class="nav-section"><summary>Architecture</summary><ul><li><a href="../architecture/storage-kernel.html">Storage kernel</a></li><li><a href="../architecture/engine.html">Engine</a></li><li><a href="../architecture/decisions.html">Design decisions</a></li></ul></details><details class="nav-section"><summary>Benchmarks</summary><ul><li><a href="../benchmarks/results.html">Benchmark results</a></li></ul></details><details class="nav-section"><summary>Roadmap</summary><ul><li><a href="../roadmap/roadmap.html">Roadmap</a></li></ul></details>
+    </div>
+  </nav>
+  <div class="sidebar-backdrop" id="backdrop"></div>
+  <main class="content" id="content">
+    <div class="crumbs"><a href="../index.html">Docs</a> <span>/</span> <span>Getting started</span></div>
+    <article class="prose">
+<h1>Start a server</h1><p class="lede">Serve a store over HTTP, open the console, and understand the files mmdb creates.</p><div class="code"><div class="code-head"><span>Shell</span><button type="button" class="copy" aria-label="Copy code">Copy</button></div><pre><code class="lang-sh">mmdb serve ./data --listen 127.0.0.1:7777</code></pre></div>
+<p>The server prints the HTTP address and the console URL. Open <code>http://127.0.0.1:7777/ui/</code> in a browser; <code>/</code> redirects there.</p>
+<h2 id="what-was-created">What was created<a class="anchor" href="#what-was-created" aria-label="Link to this section">#</a></h2>
+<div class="code"><div class="code-head"><span>Text</span><button type="button" class="copy" aria-label="Copy code">Copy</button></div><pre><code class="lang-text">data/
+├── MANIFEST          segment list, catalog pointer, engine metadata
+├── CURRENT
+├── wal/00000001.wal  write-ahead log, recycled after each flush
+├── seg/              immutable segment files (appear after the first flush)
+├── blob/             content-addressed blobs
+└── LOCK</code></pre></div>
+<p>Everything is in that directory. Back it up with <code>mmdb backup</code>, never by copying files while the server runs.</p>
+<h2 id="useful-flags">Useful flags<a class="anchor" href="#useful-flags" aria-label="Link to this section">#</a></h2>
+<div class="table-wrap"><table><thead><tr><th style="text-align:left">Flag</th><th style="text-align:left">Effect</th></tr></thead><tbody><tr><td style="text-align:left"><code>--listen host:port</code></td><td style="text-align:left">HTTP address (default <code>127.0.0.1:7777</code>)</td></tr><tr><td style="text-align:left"><code>--token T</code></td><td style="text-align:left">require <code>Authorization: Bearer T</code> on API calls</td></tr><tr><td style="text-align:left"><code>--auth-file auth.json</code></td><td style="text-align:left">role-based access control and document policies</td></tr><tr><td style="text-align:left"><code>--no-ui</code></td><td style="text-align:left">do not serve the console</td></tr><tr><td style="text-align:left"><code>--mongo-listen 127.0.0.1:27017 --mongo-users app:secret</code></td><td style="text-align:left">also speak the MongoDB wire protocol</td></tr><tr><td style="text-align:left"><code>--raft-id 1 --raft-listen host:port --raft-peers 2=host:port,3=host:port</code></td><td style="text-align:left">join a replication group</td></tr><tr><td style="text-align:left"><code>--memtable-mb 64 --cache-mb 128</code></td><td style="text-align:left">memory for the write buffer and the block cache</td></tr></tbody></table></div>
+<h2 id="health-stats-and-metrics">Health, stats and metrics<a class="anchor" href="#health-stats-and-metrics" aria-label="Link to this section">#</a></h2>
+<div class="code"><div class="code-head"><span>Shell</span><button type="button" class="copy" aria-label="Copy code">Copy</button></div><pre><code class="lang-sh">curl -s localhost:7777/healthz
+curl -s localhost:7777/v1/stats
+curl -s localhost:7777/metrics | head</code></pre></div>
+<h2 id="stopping">Stopping<a class="anchor" href="#stopping" aria-label="Link to this section">#</a></h2>
+<p>Send <code>Ctrl-C</code> or <code>SIGTERM</code>. The server flushes the write-ahead log and releases the lock. A crash is also safe: on the next start the log is replayed and any torn tail is truncated.</p>
+<h2 id="development-mode">Development mode<a class="anchor" href="#development-mode" aria-label="Link to this section">#</a></h2>
+<p>Without <code>--token</code> or an auth file, and before any user exists (v0.2), the API is open and the console shows a setup screen that creates the first administrator. Put a token or users in place before exposing a port beyond localhost.</p><div class="pager"><a class="pager-prev" href="../getting-started/install.html"><span>Previous</span>Install and build</a><a class="pager-next" href="../getting-started/first-documents.html"><span>Next</span>Your first documents</a></div>
+    </article>
+  </main>
+  <aside class="rail"><nav class="toc" aria-label="On this page"><div class="toc-title">On this page</div><ul><li class="toc-2"><a href="#what-was-created">What was created</a></li><li class="toc-2"><a href="#useful-flags">Useful flags</a></li><li class="toc-2"><a href="#health-stats-and-metrics">Health, stats and metrics</a></li><li class="toc-2"><a href="#stopping">Stopping</a></li><li class="toc-2"><a href="#development-mode">Development mode</a></li></ul></nav></aside>
+</div>
+<footer class="footer">mmdb is Apache-2.0 licensed. Documentation generated from the repository's docs/site sources.</footer>
+<script src="../docs.js" data-prefix="../"></script>
+</body>
+</html>

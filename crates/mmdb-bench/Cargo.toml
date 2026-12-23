@@ -1,0 +1,22 @@
+[package]
+name = "mmdb-bench"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "mmdb-bench"
+path = "src/main.rs"
+
+[dependencies]
+mmdb-core = { path = "../mmdb-core" }
+mmdb-types = { path = "../mmdb-types" }
+mmdb-kernel = { path = "../mmdb-kernel" }
+mmdb-server = { path = "../mmdb-server" }
+serde_json = { workspace = true }
+anyhow = { workspace = true }
+clap = { workspace = true }
+ureq = { workspace = true }
+tokio = { workspace = true }
+axum = { workspace = true }
+rusqlite = { version = "0.32", features = ["bundled"] }
