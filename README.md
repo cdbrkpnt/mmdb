@@ -89,6 +89,9 @@ crash tests. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Documentation site
 
+Published at https://cdbrkpnt.github.io/mmdb-docs/ (source: `docs/site/`,
+republish with `scripts/publish-site.sh`).
+
 Every server also serves the full documentation at `http://host:7777/docs/`
 (62 pages: getting started, concepts, guides with curl/CLI/JavaScript tabs,
 operations, reference, architecture, benchmarks). It is generated from
