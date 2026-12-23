@@ -63,6 +63,7 @@ export class Mmdb {
   readonly auth: AuthApi;
   /** Agent memory: remember, recall (hybrid vector + text + recency), forget. */
   readonly memory: MemoryApi;
+  readonly ai: AiAdminApi;
 
   constructor(opts: MmdbOptions) {
     this.url = opts.url.replace(/\/+$/, "");
@@ -73,6 +74,7 @@ export class Mmdb {
     this.blobs = new BlobApi(this);
     this.auth = new AuthApi(this);
     this.memory = new MemoryApi(this);
+    this.ai = new AiAdminApi(this);
   }
 
   /** Replace the bearer token (after login/logout). */
@@ -152,7 +154,19 @@ export class Mmdb {
     if (opts.readonly !== undefined) req.readonly = opts.readonly;
     if (opts.asOf !== undefined) req.asOf = opts.asOf;
     if (opts.db !== undefined) req.db = opts.db;
+    if (opts.provider !== undefined) req.provider = opts.provider;
+    if (opts.model !== undefined) req.model = opts.model;
     return this.execute<AskResult>(req);
+  }
+
+  /** Replication state of this node: `{mode: "standalone"|"raft", readOnly, leader, raft}`. */
+  cluster(): Promise<ClusterStatus> {
+    return this.json("GET", "/v1/cluster/status");
+  }
+
+  /** Sharding topology when this address is a router (404 on a plain server). */
+  routerTopology(): Promise<RouterTopology> {
+    return this.json("GET", "/v1/router/topology");
   }
 
   /** Embed texts with the server's embedding provider. */
@@ -263,9 +277,40 @@ export interface AskOptions {
   /** Answer from the data as it was at this instant. */
   asOf?: string;
   db?: string;
+  /** Which configured language-model provider answers (default: the server's default). */
+  provider?: string;
+  /** Override the provider's model for this question. */
+  model?: string;
 }
-export interface AskStep { request: Doc; result_summary: Json; elapsed_ms: number }
+export interface AskStep { request: Doc; result: Json; elapsedMs: number }
 export interface AskResult { answer: string; steps: AskStep[]; model: string; usage: Doc }
+
+export interface AskProvider { id: string; kind: string; model: string | null; url: string | null; default: boolean; hasKey?: boolean }
+export interface AiProviders { active: AskProvider[]; default: string | null; stored: AskProvider[]; presets: { id: string; kind: string; url: string | null; model: string; keyEnv: string | null }[]; configPath: string; anthropicSignedIn: boolean }
+export interface AiProviderInput { kind?: "openai" | "anthropic"; url?: string; apiKey?: string; model?: string; default?: boolean; test?: boolean }
+export interface AiSummary { ask: string | null; askError: string | null; providers: string[]; embed: string; dims: number }
+export interface AiProviderResult { ok: boolean; id?: string; summary: AiSummary; test?: { ok: boolean; model?: string; answer?: string; error?: string }; removed?: boolean }
+
+/** Administration of language-model providers for `ask` (admin role). */
+export class AiAdminApi {
+  constructor(private db: Mmdb) {}
+  providers(): Promise<AiProviders> {
+    return this.db.json("GET", "/v1/ai/providers");
+  }
+  setProvider(id: string, input: AiProviderInput): Promise<AiProviderResult> {
+    return this.db.json("PUT", `/v1/ai/providers/${encodeURIComponent(id)}`, input as Doc);
+  }
+  removeProvider(id: string): Promise<AiProviderResult> {
+    return this.db.json("DELETE", `/v1/ai/providers/${encodeURIComponent(id)}`);
+  }
+  setDefault(id: string): Promise<AiProviderResult> {
+    return this.db.json("POST", "/v1/ai/providers/default", { id });
+  }
+}
+
+export interface RaftStatus { node: number; role: string; term: number; leader: number | null; lastIndex: number; commitIndex: number; appliedIndex: number; matchIndex: { [peer: string]: number }; pending: number; firstIndex: number; snapshotIndex: number; snapshotTerm: number; durableAppliedIndex: number; logBytes: number; keepTail: number; listen?: string; peers?: { id: number; addr: string }[] }
+export interface ClusterStatus { mode: "standalone" | "raft"; readOnly: boolean; leader: { id: number; addr: string } | null; raft: RaftStatus | null }
+export interface RouterTopology { shards: { index: number; url: string; healthy: boolean; stats?: Doc | null }[]; placement: string }
 export interface Memory { _id: Json; text: string; metadata?: Doc; createdAt?: Json; score?: number; [k: string]: Json | undefined }
 
 /** Agent memory primitives stored in the `memories` collection of the current database. */
@@ -289,7 +334,7 @@ export class MemoryApi {
     return r.memories || [];
   }
   /** Forget one memory by id, or every memory matching a filter. */
-  async forget(idOrFilter: Json | { filter: Doc }): Promise<{ deleted: number }> {
+  async forget(idOrFilter: Json | { filter: Doc }): Promise<{ forgotten: number }> {
     const body: Doc = idOrFilter !== null && typeof idOrFilter === "object" && !Array.isArray(idOrFilter) && "filter" in (idOrFilter as Doc) ? { filter: (idOrFilter as { filter: Doc }).filter } : { id: idOrFilter as Json };
     return this.db.execute({ forget: body });
   }

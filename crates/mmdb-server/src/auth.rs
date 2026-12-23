@@ -94,8 +94,10 @@ pub const READ_OPS: &[&str] = &[
     "listCollections",
     "stats",
     "ping",
+    "embed",
+    "recall",
 ];
-pub const WRITE_OPS: &[&str] = &["insert", "update", "updateOne", "replace", "delete", "deleteOne", "put", "del"];
+pub const WRITE_OPS: &[&str] = &["insert", "update", "updateOne", "replace", "delete", "deleteOne", "put", "del", "remember", "forget"];
 /// Administrative ops: need a rule that names them (or `*`) on `*` collections, or the `admin` role.
 pub const ADMIN_OPS: &[&str] =
     &["createCollection", "dropCollection", "createIndex", "dropIndex", "live.create", "live.drop", "sync.push", "maintenance", "verify"];
@@ -240,6 +242,12 @@ pub const KNOWN_OPS: &[&str] = &[
     "maintenance",
     "ping",
     "explain",
+    "ask",
+    "embed",
+    "remember",
+    "recall",
+    "forget",
+    "runEmbeddings",
 ];
 
 /// Op name of a request document.
@@ -367,6 +375,28 @@ pub fn authorize(p: &Principal, req: &Value) -> Result<Value, String> {
             } else {
                 p.decide("sync", None)?;
             }
+            return Ok(Value::Map(out));
+        }
+        "ask" => {
+            // The model runs requests on the caller's behalf over the whole database:
+            // readonly asks need a read grant on every collection, writing asks a write grant.
+            let readonly = m.get("readonly").map(|v| v.truthy()).unwrap_or(true);
+            p.decide("find", None).map_err(|_| "ask needs read access to every collection of the database".to_string())?;
+            if !readonly {
+                p.decide("insert", None).map_err(|_| "ask with readonly:false needs write access to every collection".to_string())?;
+            }
+            return Ok(Value::Map(out));
+        }
+        "embed" => return Ok(Value::Map(out)),
+        "remember" | "recall" | "forget" => {
+            // Agent memory lives in the `memories` collection of the database.
+            if p.decide(op, Some("memories"))?.is_some() {
+                return Err(format!("{op} is not permitted under a document policy"));
+            }
+            return Ok(Value::Map(out));
+        }
+        "runEmbeddings" => {
+            p.decide("maintenance", None)?;
             return Ok(Value::Map(out));
         }
         "changes" => {

@@ -1,21 +1,61 @@
-//! Natural-language questions over the data, answered by Claude through a
-//! manual tool loop: the model inspects collections and runs mmdb request
+//! Natural-language questions over the data, answered by a language model
+//! through a tool loop: the model inspects collections and runs mmdb request
 //! documents, and every request it ran is returned with the answer.
+//!
+//! This module holds what every backend shares: the tool definitions, the
+//! tool executor with its readonly guard, the system prompt and the
+//! [`AskBackend`] trait. Backends live in [`crate::anthropic`] (official SDK)
+//! and [`crate::openai_compat`] (any `/chat/completions` endpoint).
 
-use std::time::Instant;
-
-use anthropic::types::beta::messages::{
-    BetaEffortLevel, BetaFallbacksParam, BetaMessage, BetaMessageParam, BetaOutputConfig, BetaStopReason, BetaTool, BetaToolInputSchema,
-    BetaToolResultBlockParam, MessageCreateParams,
-};
-use anthropic::Client;
 use mmdb_core::ai::{AskOptions, AskResult, AskStep};
-use mmdb_core::{Engine, EngineError, Result};
+use mmdb_core::{Engine, Result};
 use mmdb_types::{json, time, Document, Value};
 use serde_json::{json as j, Value as J};
 
 pub const DEFAULT_MODEL: &str = "claude-opus-5-6";
 const MAX_TOOL_TEXT: usize = 12 * 1024;
+
+/// One configured language model that can answer questions.
+pub trait AskBackend: Send + Sync {
+    /// Stable identifier used in requests (`provider`), e.g. `anthropic`, `deepseek`.
+    fn id(&self) -> &str;
+    /// `anthropic` or `openai` (OpenAI-compatible chat completions).
+    fn kind(&self) -> &str;
+    fn model(&self) -> &str;
+    /// Endpoint, for display; `None` for the SDK's default.
+    fn url(&self) -> Option<&str> {
+        None
+    }
+    /// Answer `question`; `opts.model`, when set, overrides the configured model.
+    fn ask(&self, engine: &Engine, db: &str, question: &str, opts: &AskOptions) -> Result<AskResult>;
+}
+
+/// A tool the model may call, in a provider-neutral form.
+pub struct ToolSpec {
+    pub name: &'static str,
+    pub description: &'static str,
+    pub schema: J,
+}
+
+pub fn tool_specs() -> Vec<ToolSpec> {
+    vec![
+        ToolSpec {
+            name: "list_collections",
+            description: "List the collections of the current database with their document counts and index definitions.",
+            schema: j!({"type": "object", "properties": {}}),
+        },
+        ToolSpec {
+            name: "describe_collection",
+            description: "Inferred shape of a collection: every field path with its types and how many documents carry it, plus indexes and a few sample documents.",
+            schema: j!({"type": "object", "properties": {"collection": {"type": "string", "description": "Collection name"}}, "required": ["collection"]}),
+        },
+        ToolSpec {
+            name: "run_request",
+            description: "Run one mmdb request document against the current database and return its result as JSON. Prefer indexed fields in filters, always set a limit on find, and use aggregate with $group for totals. Mutating operations are refused in readonly mode.",
+            schema: j!({"type": "object", "properties": {"request": {"type": "object", "description": "An mmdb request document, e.g. {\"find\": \"orders\", \"filter\": {...}, \"limit\": 20} or {\"aggregate\": \"orders\", \"pipeline\": [...]}"}}, "required": ["request"]}),
+        },
+    ]
+}
 
 /// Request ops that change data; refused in readonly mode.
 pub const MUTATING_OPS: &[&str] = &[
@@ -50,123 +90,7 @@ pub const MUTATING_OPS: &[&str] = &[
 
 const OPTION_KEYS: &[&str] = &["db", "asOf", "isolation", "explain"];
 
-pub struct AnthropicAsk {
-    client: Client,
-    model: String,
-    stream: bool,
-    effort: BetaEffortLevel,
-    runtime: tokio::runtime::Runtime,
-}
-
-impl AnthropicAsk {
-    /// Credentials come from the environment or the `ant` sign-in.
-    pub fn from_env(model: Option<String>, stream: bool, effort: &str) -> anyhow::Result<AnthropicAsk> {
-        let client = Client::from_env()?;
-        Self::with_client(client, model, stream, effort)
-    }
-
-    pub fn with_client(client: Client, model: Option<String>, stream: bool, effort: &str) -> anyhow::Result<AnthropicAsk> {
-        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
-        let effort = match effort {
-            "low" => BetaEffortLevel::Low,
-            "high" => BetaEffortLevel::High,
-            "xhigh" => BetaEffortLevel::XHigh,
-            "max" => BetaEffortLevel::Max,
-            _ => BetaEffortLevel::Medium,
-        };
-        Ok(AnthropicAsk { client, model: model.unwrap_or_else(|| DEFAULT_MODEL.to_string()), stream, effort, runtime })
-    }
-
-    pub fn model(&self) -> &str {
-        &self.model
-    }
-
-    pub fn ask(&self, engine: &Engine, db: &str, question: &str, opts: &AskOptions) -> Result<AskResult> {
-        let fut = self.run(engine, db, question, opts);
-        if tokio::runtime::Handle::try_current().is_ok() {
-            tokio::task::block_in_place(|| self.runtime.block_on(fut))
-        } else {
-            self.runtime.block_on(fut)
-        }
-    }
-
-    async fn run(&self, engine: &Engine, db: &str, question: &str, opts: &AskOptions) -> Result<AskResult> {
-        let context = schema_context(engine, db, opts.collections.as_deref());
-        let system = system_prompt(db, &context, opts);
-        let mut params = MessageCreateParams::new(self.model.clone(), [BetaMessageParam::user(question)], 16000)
-            .system(system)
-            .output_config(BetaOutputConfig::new().effort(self.effort.clone()))
-            .add_beta("server-side-fallback-2026-07-01")
-            .fallbacks(BetaFallbacksParam::Default);
-        for t in tools() {
-            params = params.add_tool(t);
-        }
-        let mut steps: Vec<AskStep> = Vec::new();
-        let mut input_tokens = 0i64;
-        let mut output_tokens = 0i64;
-        let mut model_used;
-        let max_turns = opts.max_steps + 1;
-        for turn in 0..=max_turns {
-            let mut reply: BetaMessage = if self.stream {
-                let stream = self.client.beta().messages().create_stream(params.clone()).accumulate().await.map_err(api_err)?;
-                stream.final_message().await.map_err(api_err)?
-            } else {
-                self.client.beta().messages().create(&params).await.map_err(api_err)?
-            };
-            input_tokens += reply.usage.input_tokens;
-            output_tokens += reply.usage.output_tokens;
-            model_used = reply.model.to_string();
-            // Content before the last fallback block came from a model that refused.
-            if let Some(pos) = reply.content.iter().rposition(|b| b.kind() == "fallback") {
-                reply.content.drain(..pos);
-            }
-            reply.content.retain(|b| match b {
-                anthropic::types::beta::messages::BetaContentBlock::Text(t) => !t.text.is_empty(),
-                _ => true,
-            });
-            match reply.stop_reason.clone() {
-                Some(BetaStopReason::ToolUse) => {
-                    if turn >= max_turns {
-                        let answer = non_empty(reply.text(), "I ran out of steps before reaching an answer; raise maxSteps or narrow the question.");
-                        return Ok(AskResult { answer, steps, model: model_used, usage: usage_value(input_tokens, output_tokens) });
-                    }
-                    let mut results: Vec<BetaToolResultBlockParam> = Vec::new();
-                    for call in reply.tool_uses() {
-                        let started = Instant::now();
-                        let (text, is_error, step) = run_tool(engine, db, opts, &call.name, &call.input);
-                        if let Some(mut s) = step {
-                            s.elapsed_ms = started.elapsed().as_millis() as u64;
-                            steps.push(s);
-                        }
-                        results.push(if is_error { call.error_result(text) } else { call.result(text) });
-                    }
-                    params = params.add_message(reply).add_message(BetaMessageParam::user(results));
-                }
-                Some(BetaStopReason::PauseTurn) => params = params.add_message(reply),
-                Some(BetaStopReason::EndTurn) | Some(BetaStopReason::StopSequence) => {
-                    let answer = non_empty(reply.text(), "The model returned no text.");
-                    return Ok(AskResult { answer, steps, model: model_used, usage: usage_value(input_tokens, output_tokens) });
-                }
-                Some(BetaStopReason::MaxTokens) => {
-                    let answer = format!("{}\n\n[answer cut off at the output token limit]", reply.text());
-                    return Ok(AskResult { answer, steps, model: model_used, usage: usage_value(input_tokens, output_tokens) });
-                }
-                Some(BetaStopReason::Refusal) => {
-                    let detail = reply.stop_details.as_ref().map(|d| format!("{d:?}")).unwrap_or_default();
-                    return Err(EngineError::Other(format!("the model declined to answer this question ({detail})")));
-                }
-                other => return Err(EngineError::Other(format!("unexpected stop reason {other:?}"))),
-            }
-        }
-        Err(EngineError::Other("ask loop ended without an answer".into()))
-    }
-}
-
-fn api_err(e: impl std::fmt::Display) -> EngineError {
-    EngineError::Other(format!("anthropic: {e}"))
-}
-
-fn non_empty(s: String, fallback: &str) -> String {
+pub(crate) fn non_empty(s: String, fallback: &str) -> String {
     if s.trim().is_empty() {
         fallback.to_string()
     } else {
@@ -174,30 +98,15 @@ fn non_empty(s: String, fallback: &str) -> String {
     }
 }
 
-fn usage_value(input: i64, output: i64) -> Value {
+pub(crate) fn usage_value(input: i64, output: i64) -> Value {
     let mut m = Document::new();
     m.insert("inputTokens".into(), Value::Int(input));
     m.insert("outputTokens".into(), Value::Int(output));
     Value::Map(m)
 }
 
-fn tools() -> Vec<BetaTool> {
-    let schema = |v: J| BetaToolInputSchema::try_from(v).expect("static tool schema");
-    vec![
-        BetaTool::new("list_collections", schema(j!({"type": "object", "properties": {}})))
-            .description("List the collections of the current database with their document counts and index definitions."),
-        BetaTool::new("describe_collection", schema(j!({"type": "object", "properties": {"collection": {"type": "string", "description": "Collection name"}}, "required": ["collection"]})))
-            .description("Inferred shape of a collection: every field path with its types and how many documents carry it, plus indexes and a few sample documents."),
-        BetaTool::new(
-            "run_request",
-            schema(j!({"type": "object", "properties": {"request": {"type": "object", "description": "An mmdb request document, e.g. {\"find\": \"orders\", \"filter\": {...}, \"limit\": 20} or {\"aggregate\": \"orders\", \"pipeline\": [...]}"}}, "required": ["request"]})),
-        )
-        .description("Run one mmdb request document against the current database and return its result as JSON. Prefer indexed fields in filters, always set a limit on find, and use aggregate with $group for totals. Mutating operations are refused in readonly mode."),
-    ]
-}
-
 /// Execute a tool call. Returns (text for the model, is_error, step record).
-fn run_tool(engine: &Engine, db: &str, opts: &AskOptions, name: &str, input: &J) -> (String, bool, Option<AskStep>) {
+pub(crate) fn run_tool(engine: &Engine, db: &str, opts: &AskOptions, name: &str, input: &J) -> (String, bool, Option<AskStep>) {
     match name {
         "list_collections" => {
             let v = list_collections_value(engine, db, opts.collections.as_deref());
@@ -257,7 +166,7 @@ fn json_to_value(v: &J) -> Value {
     json::from_json(v).unwrap_or(Value::Null)
 }
 
-fn clip(s: &str) -> String {
+pub(crate) fn clip(s: &str) -> String {
     if s.len() <= MAX_TOOL_TEXT {
         return s.to_string();
     }
@@ -317,7 +226,7 @@ fn describe_collection(engine: &Engine, db: &str, coll: &str) -> Result<J> {
 }
 
 /// Shapes of the relevant collections, kept small enough for a prompt.
-fn schema_context(engine: &Engine, db: &str, only: Option<&[String]>) -> String {
+pub(crate) fn schema_context(engine: &Engine, db: &str, only: Option<&[String]>) -> String {
     let mut out = String::new();
     for c in collections_in(engine, db, only) {
         let Ok(shapes) = engine.shapes(&c.name) else { continue };
@@ -348,7 +257,7 @@ fn schema_context(engine: &Engine, db: &str, only: Option<&[String]>) -> String 
     out
 }
 
-fn system_prompt(db: &str, context: &str, opts: &AskOptions) -> String {
+pub(crate) fn system_prompt(db: &str, context: &str, opts: &AskOptions) -> String {
     let mode = if opts.readonly {
         "Readonly: never attempt to modify data."
     } else {

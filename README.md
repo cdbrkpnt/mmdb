@@ -37,8 +37,14 @@ mmdb is built to be used by agents as much as by people:
   Readers get the read-only tool set. Add it to Claude Code with
   `claude mcp add --transport http mmdb http://127.0.0.1:7777/mcp`.
 - **Ask**: `{"ask": "which customers spent most last week?", "db": "shop"}` has
-  Claude write and run the queries (read-only by default), and returns the
-  answer with every request it ran. Credentials:
+  a language model write and run the queries (read-only by default), and
+  returns the answer with every request it ran. Providers: Anthropic (Claude,
+  default) and any OpenAI-compatible chat API (DeepSeek, OpenAI, Groq,
+  OpenRouter, Mistral, Gemini, Ollama, vLLM, ...). Several can be configured
+  at once; a request picks one with `"provider": "deepseek"` and may set
+  `"model"`. Configure with environment variables (`DEEPSEEK_API_KEY`,
+  `OPENAI_API_KEY`, `OLLAMA_MODEL`, ...) or from the console's Agents and MCP
+  page, which applies changes without a restart. Anthropic credentials:
   `ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart`
 - **Embeddings on write**: a collection created with
   `embed: {paths: ["body"], into: "embedding"}` vectorises documents in the

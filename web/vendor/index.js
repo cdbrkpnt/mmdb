@@ -31,6 +31,7 @@ export class Mmdb {
         this.blobs = new BlobApi(this);
         this.auth = new AuthApi(this);
         this.memory = new MemoryApi(this);
+        this.ai = new AiAdminApi(this);
     }
     /** Replace the bearer token (after login/logout). */
     setToken(token) {
@@ -108,7 +109,19 @@ export class Mmdb {
             req.asOf = opts.asOf;
         if (opts.db !== undefined)
             req.db = opts.db;
+        if (opts.provider !== undefined)
+            req.provider = opts.provider;
+        if (opts.model !== undefined)
+            req.model = opts.model;
         return this.execute(req);
+    }
+    /** Replication state of this node: `{mode: "standalone"|"raft", readOnly, leader, raft}`. */
+    cluster() {
+        return this.json("GET", "/v1/cluster/status");
+    }
+    /** Sharding topology when this address is a router (404 on a plain server). */
+    routerTopology() {
+        return this.json("GET", "/v1/router/topology");
     }
     /** Embed texts with the server's embedding provider. */
     embed(texts) {
@@ -212,6 +225,24 @@ export class Mmdb {
     }
     syncPush(ops) {
         return this.json("POST", "/v1/sync/push", { ops: ops });
+    }
+}
+/** Administration of language-model providers for `ask` (admin role). */
+export class AiAdminApi {
+    constructor(db) {
+        this.db = db;
+    }
+    providers() {
+        return this.db.json("GET", "/v1/ai/providers");
+    }
+    setProvider(id, input) {
+        return this.db.json("PUT", `/v1/ai/providers/${encodeURIComponent(id)}`, input);
+    }
+    removeProvider(id) {
+        return this.db.json("DELETE", `/v1/ai/providers/${encodeURIComponent(id)}`);
+    }
+    setDefault(id) {
+        return this.db.json("POST", "/v1/ai/providers/default", { id });
     }
 }
 /** Agent memory primitives stored in the `memories` collection of the current database. */

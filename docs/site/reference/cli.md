@@ -9,7 +9,8 @@ summary: Every mmdb subcommand and flag.
 
 | Command | Flags | Purpose |
 |---------|-------|---------|
-| `serve <store>` | `--listen`, `--token`, `--auth-file`, `--no-ui`, `--mongo-listen`, `--mongo-users`, `--triggers`, `--raft-id`, `--raft-listen`, `--raft-peers` | HTTP server with console, optional Mongo listener and Raft |
+| `users <store> list\|add\|set\|remove` | `--roles`, `--password`; password from `MMDB_PASSWORD` or a prompt | manage console/API accounts directly in a stopped store (lockout recovery, scripting) |
+| `serve <store>` | `--listen`, `--token`, `--auth-file`, `--no-ui`, `--mongo-listen`, `--mongo-users`, `--triggers`, `--raft-id`, `--raft-listen`, `--raft-peers`, `--no-ai`, `--no-mcp` | HTTP server with console, optional Mongo listener and Raft |
 | `router` | `--shards`, `--listen`, `--token` | sharding router |
 | `shell <store \| url>` | `--token` | interactive JSON shell (`.help`, `.quit`) |
 | `exec <store \| url> '<json>'` | `--token` | run one request |

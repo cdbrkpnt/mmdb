@@ -35,8 +35,51 @@ Response:
 | `maxSteps` | maximum request documents it may run (default 6) |
 | `readonly` | default `true`; set `false` to let it insert, update or delete |
 | `asOf` | answer from the data as it was at that instant (time travel) |
+| `provider` | which configured provider answers: `anthropic`, `deepseek`, `openai`, `ollama`, ... (default: the server's default) |
+| `model` | override that provider's model for this question |
 
-> **Note:** `ask` needs a language-model provider on the server. The default provider is Anthropic's API through the official Rust SDK with the model `claude-opus-5-6`; the server picks up credentials from `ant auth login` or `ANTHROPIC_API_KEY`. Without a provider the request fails with `unsupported`.
+## Providers
+
+`ask` can use several language models side by side. Two kinds exist:
+
+- **`anthropic`**: Claude through the official Rust SDK (default model `claude-opus-5-6`, adaptive thinking, server-side refusal fallbacks). Credentials come from `ant auth login` or `ANTHROPIC_API_KEY`.
+- **`openai`**: any OpenAI-compatible `/chat/completions` API with function calling. Presets exist for DeepSeek, OpenAI, Groq, OpenRouter, Mistral, Gemini and Ollama; any other endpoint (vLLM, LM Studio, a proxy) works with its base URL.
+
+Three ways to configure them, later ones overriding earlier ones by id:
+
+:::tabs
+```bash
+# 1. environment variables, read at start-up
+export DEEPSEEK_API_KEY=sk-...            # adds provider "deepseek" (deepseek-chat)
+export OPENAI_API_KEY=sk-...              # adds "openai" (gpt-4.1)
+export OLLAMA_MODEL=llama3.1              # adds "ollama" at http://127.0.0.1:11434
+export MMDB_ASK_PROVIDER=deepseek         # default provider
+mmdb serve ./data
+```
+```json
+// 2. the config file: $XDG_CONFIG_HOME/mmdb/ai.json (or MMDB_AI_CONFIG), mode 0600
+{
+  "default": "deepseek",
+  "providers": [
+    { "id": "deepseek", "kind": "openai", "url": "https://api.deepseek.com/v1", "apiKey": "env:DEEPSEEK_API_KEY", "model": "deepseek-chat" },
+    { "id": "local", "kind": "openai", "url": "http://127.0.0.1:11434/v1", "model": "qwen2.5:14b" },
+    { "id": "anthropic", "kind": "anthropic", "model": "claude-opus-5-6" }
+  ]
+}
+```
+```curl
+# 3. the admin API (what the console's Agents and MCP page uses); applied live, no restart
+curl -s -XPUT localhost:7777/v1/ai/providers/deepseek -H "Authorization: Bearer $TOKEN" \
+  -d '{"kind": "openai", "url": "https://api.deepseek.com/v1", "apiKey": "sk-...", "model": "deepseek-chat", "default": true}'
+curl -s localhost:7777/v1/ai/providers -H "Authorization: Bearer $TOKEN"      # keys are never returned
+curl -s -XPOST localhost:7777/v1/ai/providers/default -H "Authorization: Bearer $TOKEN" -d '{"id": "anthropic"}'
+curl -s -XDELETE localhost:7777/v1/ai/providers/deepseek -H "Authorization: Bearer $TOKEN"
+```
+:::
+
+`PUT` answers with a `test` result: it asks the new provider one tiny question so a wrong key or unreachable host shows up immediately. `{"stats": true}` lists the active providers under `ai.askProviders`, and the console's Ask view offers them in a picker.
+
+> **Note:** Without any provider the request fails with `unsupported` and says how to add one. A provider's own failure (invalid key, unreachable host, quota) is returned as the request's error message with the provider id in front.
 
 ## Memory
 

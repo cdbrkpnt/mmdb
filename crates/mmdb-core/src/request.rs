@@ -713,7 +713,7 @@ fn execute_admin(engine: &Engine, m: &Document, op: &str) -> Result<Value> {
             })?;
             if !provider.ask_available() {
                 return Err(EngineError::Unsupported(
-                    "ask needs Anthropic credentials: run `ant auth login` or set ANTHROPIC_API_KEY, then restart the server".into(),
+                    "ask needs a language-model provider: sign in with `ant auth login`, set ANTHROPIC_API_KEY, DEEPSEEK_API_KEY or OPENAI_API_KEY, or add a provider in the console (Agents and MCP)".into(),
                 ));
             }
             let db = opt_str(m, "db").unwrap_or(crate::catalog::DEFAULT_DB).to_string();
@@ -722,6 +722,8 @@ fn execute_admin(engine: &Engine, m: &Document, op: &str) -> Result<Value> {
                 readonly: m.get("readonly").map(|v| v.truthy()).unwrap_or(true),
                 collections: m.get("collections").and_then(|c| c.as_array()).map(|a| a.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect()),
                 as_of: as_of_nanos(m)?,
+                provider: opt_str(m, "provider").map(|s| s.to_string()),
+                model: opt_str(m, "model").map(|s| s.to_string()),
             };
             Ok(provider.ask(engine, &db, question, &opts)?.to_value())
         }

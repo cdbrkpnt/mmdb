@@ -38,6 +38,8 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Tells read-only followers' clients where the leader is.
 pub type LeaderHint = Arc<dyn Fn() -> Option<String> + Send + Sync>;
+/// Returns the replication status document (Raft) when this node is a cluster member.
+pub type ClusterStatus = Arc<dyn Fn() -> J + Send + Sync>;
 
 /// Server configuration.
 #[derive(Clone, Default)]
@@ -49,12 +51,17 @@ pub struct ServerOptions {
     pub auth: Option<AuthConfig>,
     /// Returns the leader's URL when this node is a read-only follower.
     pub leader_hint: Option<LeaderHint>,
+    /// Raft status for `GET /v1/cluster/status`; `None` means standalone.
+    pub cluster_status: Option<ClusterStatus>,
     /// Expose `GET /metrics` (default true).
     pub metrics: Option<bool>,
     /// Serve the Model Context Protocol endpoint at `/mcp` (default true). Readers get read-only tools.
     pub mcp: Option<bool>,
     /// Serve the embedded web UI under `/ui/` and redirect `/` to it (default true).
     pub ui: Option<bool>,
+    /// Let administrators manage language-model providers at `/v1/ai/providers`
+    /// (persisted to the AI config file and applied live). Default true.
+    pub ai_admin: Option<bool>,
 }
 
 #[derive(Clone)]
@@ -63,6 +70,7 @@ struct AppState {
     token: Option<Arc<String>>,
     auth: Option<Arc<AuthConfig>>,
     leader_hint: Option<LeaderHint>,
+    cluster_status: Option<ClusterStatus>,
     metrics: Arc<metrics::Metrics>,
     sessions: Arc<sessions::Sessions>,
     /// Cached: does `_system.users` hold at least one user?
@@ -90,6 +98,9 @@ struct ApiError(StatusCode, J, Vec<(&'static str, String)>);
 impl ApiError {
     fn bad(msg: String) -> ApiError {
         ApiError(StatusCode::BAD_REQUEST, serde_json::json!({"error": {"code": "bad_request", "message": msg, "status": 400}}), Vec::new())
+    }
+    fn internal(msg: String) -> ApiError {
+        ApiError(StatusCode::INTERNAL_SERVER_ERROR, serde_json::json!({"error": {"code": "internal", "message": msg, "status": 500}}), Vec::new())
     }
 }
 
@@ -299,6 +310,17 @@ async fn healthz() -> Json<J> {
 
 async fn stats(State(st): State<AppState>, Extension(c): Extension<Caller>) -> ApiResult {
     run(&st, &c, doc(vec![("stats", Value::Bool(true))])).await
+}
+
+/// `GET /v1/cluster/status`: standalone or Raft member, with the leader and the log state.
+async fn cluster_status(State(st): State<AppState>, Extension(_c): Extension<Caller>) -> ApiResult {
+    let raft = st.cluster_status.as_ref().map(|f| f());
+    let leader = st.leader_hint.as_ref().and_then(|h| h()).map(|l| match l.split_once('@') {
+        Some((id, addr)) => j!({"id": id.parse::<u64>().ok(), "addr": addr}),
+        None => j!({"id": null, "addr": l}),
+    });
+    let read_only = st.engine.is_read_only();
+    Ok(Json(j!({"mode": if raft.is_some() { "raft" } else { "standalone" }, "readOnly": read_only, "leader": leader, "raft": raft})))
 }
 
 /// `GET /metrics`: OpenMetrics text.
@@ -794,6 +816,117 @@ async fn users_delete(State(st): State<AppState>, Extension(c): Extension<Caller
     Ok(Json(j!({"ok": true})))
 }
 
+// ------------------------------------------------------------------------- ai providers
+
+/// `GET /v1/ai/providers`: configured providers (no keys), presets and the config path.
+async fn ai_providers_list(State(st): State<AppState>, Extension(c): Extension<Caller>) -> ApiResult {
+    if !caller_is_admin(&c) {
+        return Err(forbidden("managing AI providers requires the admin role".into()));
+    }
+    let engine = st.engine.clone();
+    let out = tokio::task::spawn_blocking(move || {
+        let file = mmdb_ai::AiFile::load();
+        let active: Vec<J> = engine.ai().map(|p| p.ask_providers().iter().map(mmdb_types::json::to_json).collect()).unwrap_or_default();
+        let active_default = active.iter().find(|p| p["default"].as_bool().unwrap_or(false)).and_then(|p| p["id"].as_str().map(|s| s.to_string()));
+        let stored: Vec<J> = file.providers.iter().map(|p| mmdb_types::json::to_json(&p.public(file.default.as_deref() == Some(p.id.as_str())))).collect();
+        let presets: Vec<J> = mmdb_ai::presets().iter().map(mmdb_types::json::to_json).collect();
+        j!({"active": active, "default": active_default, "stored": stored, "presets": presets, "configPath": mmdb_ai::AiFile::path().display().to_string(), "anthropicSignedIn": mmdb_ai::credentials_present()})
+    })
+    .await?;
+    Ok(Json(out))
+}
+
+fn reinstall_ai(engine: &Engine) -> J {
+    let summary = mmdb_ai::install(engine);
+    j!({"ask": summary.ask, "askError": summary.ask_error, "providers": summary.ask_providers, "embed": summary.embed, "dims": summary.dims})
+}
+
+/// `PUT /v1/ai/providers/:id`: add or update a provider and apply it without a restart.
+/// Body: `{kind: "openai"|"anthropic", url?, apiKey?, model?, default?: bool, test?: bool}`.
+async fn ai_providers_put(State(st): State<AppState>, Extension(c): Extension<Caller>, Path(id): Path<String>, LenientJson(body): LenientJson<J>) -> ApiResult {
+    if !caller_is_admin(&c) {
+        return Err(forbidden("managing AI providers requires the admin role".into()));
+    }
+    if id.is_empty() || !id.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '-' || ch == '_') || id.len() > 40 {
+        return Err(ApiError::bad("provider id must be 1-40 characters: letters, digits, '-' or '_'".into()));
+    }
+    let str_field = |k: &str| body.get(k).and_then(|v| v.as_str()).map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+    let kind = str_field("kind").unwrap_or_else(|| if id == "anthropic" { "anthropic".into() } else { "openai".into() });
+    if kind != "openai" && kind != "anthropic" {
+        return Err(ApiError::bad("kind must be 'openai' (any OpenAI-compatible chat API) or 'anthropic'".into()));
+    }
+    let cfg = mmdb_ai::AskProviderConfig { id: id.clone(), kind: kind.clone(), url: str_field("url"), api_key: str_field("apiKey"), model: str_field("model") };
+    if kind == "openai" && cfg.url.is_none() {
+        return Err(ApiError::bad("url is required for an OpenAI-compatible provider, e.g. https://api.deepseek.com/v1".into()));
+    }
+    if kind == "openai" && cfg.model.is_none() {
+        return Err(ApiError::bad("model is required, e.g. deepseek-chat".into()));
+    }
+    let make_default = body.get("default").and_then(|v| v.as_bool()).unwrap_or(false);
+    let test = body.get("test").and_then(|v| v.as_bool()).unwrap_or(true);
+    let engine = st.engine.clone();
+    let out = tokio::task::spawn_blocking(move || -> std::result::Result<J, ApiError> {
+        let mut file = mmdb_ai::AiFile::load();
+        file.upsert(cfg, make_default);
+        file.save().map_err(|e| ApiError::internal(format!("could not write {}: {e}", mmdb_ai::AiFile::path().display())))?;
+        let summary = reinstall_ai(&engine);
+        let mut out = j!({"ok": true, "id": id, "summary": summary});
+        if test {
+            let opts = mmdb_core::ai::AskOptions { max_steps: 1, provider: Some(id.clone()), ..Default::default() };
+            let probe = engine.ai().ok_or_else(|| ApiError::internal("AI not installed".into()))?.ask(
+                &engine,
+                mmdb_core::catalog::DEFAULT_DB,
+                "Reply with the single word OK and do not call any tool.",
+                &opts,
+            );
+            match probe {
+                Ok(r) => {
+                    out["test"] = j!({"ok": true, "model": r.model, "answer": r.answer.chars().take(200).collect::<String>()});
+                }
+                Err(e) => {
+                    out["test"] = j!({"ok": false, "error": e.to_string()});
+                }
+            }
+        }
+        Ok(out)
+    })
+    .await??;
+    Ok(Json(out))
+}
+
+/// `DELETE /v1/ai/providers/:id`: forget a stored provider and apply.
+async fn ai_providers_delete(State(st): State<AppState>, Extension(c): Extension<Caller>, Path(id): Path<String>) -> ApiResult {
+    if !caller_is_admin(&c) {
+        return Err(forbidden("managing AI providers requires the admin role".into()));
+    }
+    let engine = st.engine.clone();
+    let out = tokio::task::spawn_blocking(move || -> std::result::Result<J, ApiError> {
+        let mut file = mmdb_ai::AiFile::load();
+        let removed = file.remove(&id);
+        file.save().map_err(|e| ApiError::internal(format!("could not write {}: {e}", mmdb_ai::AiFile::path().display())))?;
+        Ok(j!({"ok": true, "removed": removed, "summary": reinstall_ai(&engine)}))
+    })
+    .await??;
+    Ok(Json(out))
+}
+
+/// `POST /v1/ai/providers/default`: `{id}` selects the default provider.
+async fn ai_providers_default(State(st): State<AppState>, Extension(c): Extension<Caller>, LenientJson(body): LenientJson<J>) -> ApiResult {
+    if !caller_is_admin(&c) {
+        return Err(forbidden("managing AI providers requires the admin role".into()));
+    }
+    let id = body.get("id").and_then(|v| v.as_str()).map(|s| s.to_string()).ok_or_else(|| ApiError::bad("id is required".into()))?;
+    let engine = st.engine.clone();
+    let out = tokio::task::spawn_blocking(move || -> std::result::Result<J, ApiError> {
+        let mut file = mmdb_ai::AiFile::load();
+        file.default = Some(id);
+        file.save().map_err(|e| ApiError::internal(format!("could not write {}: {e}", mmdb_ai::AiFile::path().display())))?;
+        Ok(j!({"ok": true, "summary": reinstall_ai(&engine)}))
+    })
+    .await??;
+    Ok(Json(out))
+}
+
 // ------------------------------------------------------------------------- app
 
 pub fn router(engine: Arc<Engine>, opts: ServerOptions) -> Router {
@@ -803,6 +936,7 @@ pub fn router(engine: Arc<Engine>, opts: ServerOptions) -> Router {
         token: opts.token.map(Arc::new),
         auth: opts.auth.map(Arc::new),
         leader_hint: opts.leader_hint,
+        cluster_status: opts.cluster_status,
         metrics: Arc::new(metrics::Metrics::new()),
         sessions: Arc::new(sessions::Sessions::new()),
         users_exist: Arc::new(std::sync::atomic::AtomicBool::new(users_exist)),
@@ -818,7 +952,14 @@ pub fn router(engine: Arc<Engine>, opts: ServerOptions) -> Router {
     if opts.mcp.unwrap_or(true) {
         r = r.route("/mcp", post(mcp_endpoint).get(mcp_get));
     }
+    if opts.ai_admin.unwrap_or(true) {
+        r = r
+            .route("/v1/ai/providers", get(ai_providers_list))
+            .route("/v1/ai/providers/default", post(ai_providers_default))
+            .route("/v1/ai/providers/:id", axum::routing::put(ai_providers_put).delete(ai_providers_delete));
+    }
     r.route("/v1/stats", get(stats))
+        .route("/v1/cluster/status", get(cluster_status))
         .route("/v1/auth/status", get(auth_status))
         .route("/v1/auth/setup", post(auth_setup))
         .route("/v1/auth/login", post(auth_login))

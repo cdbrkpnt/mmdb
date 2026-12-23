@@ -40,7 +40,7 @@ Claude Desktop configuration (`claude_desktop_config.json`):
 { "mcpServers": { "mmdb": { "url": "http://localhost:7777/mcp", "headers": { "Authorization": "Bearer <token>" } } } }
 ```
 
-The console's **Agents and MCP** page prints these snippets with the right address, lists the tools the server exposes, and shows which AI providers are configured.
+The console's **Agents and MCP** page prints these snippets with the right address, lists the tools the server exposes, and manages the language-model providers used by `ask` (add a preset such as DeepSeek or Ollama, enter a key, test it, pick the default) without restarting the server; see [Ask and memory](../guides/ask-and-memory.html#providers).
 
 ## Tools
 

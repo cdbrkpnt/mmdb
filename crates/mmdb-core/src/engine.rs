@@ -874,6 +874,22 @@ impl Engine {
         for (k, _) in txn.scan(&self.store, &lo, &keys::prefix_end(&lo))? {
             txn.delete(k);
         }
+        if coll.mergeable {
+            // Forget the collection's CRDT state and its sync op log, so a
+            // collection recreated under the same name starts clean for replicas.
+            let mut meta_lo = vec![keys::P_CRDT_META];
+            meta_lo.extend_from_slice(&coll.id.to_be_bytes());
+            for (k, _) in txn.scan(&self.store, &meta_lo, &keys::prefix_end(&meta_lo))? {
+                txn.delete(k);
+            }
+            let lo = vec![keys::P_OPLOG];
+            for (k, v) in txn.scan(&self.store, &lo, &keys::prefix_end(&lo))? {
+                let belongs = mcv::decode(&v).ok().and_then(|val| Op::from_value(&val).ok()).map(|op| op.collection == coll.name).unwrap_or(false);
+                if belongs {
+                    txn.delete(k);
+                }
+            }
+        }
         self.commit(txn)?;
         let mut cat = self.catalog.write();
         cat.remove_collection(coll.id);
@@ -2385,12 +2401,14 @@ impl Engine {
                 ai.insert("embedProvider".into(), Value::Text(p.embed_name()));
                 ai.insert("dims".into(), Value::Int(p.embed_dims() as i64));
                 ai.insert("askAvailable".into(), Value::Bool(p.ask_available()));
+                ai.insert("askProviders".into(), Value::Array(p.ask_providers()));
             }
             None => {
                 ai.insert("askProvider".into(), Value::Null);
                 ai.insert("embedProvider".into(), Value::Null);
                 ai.insert("dims".into(), Value::Int(0));
                 ai.insert("askAvailable".into(), Value::Bool(false));
+                ai.insert("askProviders".into(), Value::Array(Vec::new()));
             }
         }
         m.insert("ai".into(), Value::Map(ai));

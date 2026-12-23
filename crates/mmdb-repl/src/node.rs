@@ -584,6 +584,15 @@ impl RaftHandle {
     pub fn status(&self) -> serde_json::Value {
         self.inner.lock().status()
     }
+    /// `status()` plus this node's listen address and the peer list.
+    pub fn info(&self) -> serde_json::Value {
+        let mut v = self.status();
+        if let Some(o) = v.as_object_mut() {
+            o.insert("listen".into(), serde_json::Value::String(self.listen.to_string()));
+            o.insert("peers".into(), serde_json::Value::Array(self.peers.iter().map(|(id, a)| serde_json::json!({"id": id, "addr": a.to_string()})).collect()));
+        }
+        v
+    }
     /// Stop all Raft tasks; the engine becomes read-only and stays so.
     pub fn shutdown(&self) {
         for t in self.tasks.lock().drain(..) {

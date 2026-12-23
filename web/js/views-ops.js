@@ -1,10 +1,9 @@
 // Operational views: streams, storage, sync, compute, cluster, users, admin.
 
 import { OfflineStore } from "../vendor/mmdb-client.js";
-import { views, call, db, el, btn, chip, card, field, toggle, table, docTable, kpi, jsonView, jsonEditor, jsonDialog, confirmDialog, infoDialog, openModal, closeModal, errorBox, notice, loading, skeleton, empty, setStatus, toast, copyText, parseJson, fmtJson, short, formatBytes, formatNumber, listCollections, collectionSelect, dbState, navigate, isAdmin, isStatus, server, prefs, savePrefs, applyTheme, ACCENTS, getSession, setSession, requestLog, describeError, icon, timeAgo } from "./core.js";
+import { views, call, db, el, btn, chip, card, field, toggle, table, docTable, kpi, jsonView, jsonEditor, jsonDialog, confirmDialog, infoDialog, openModal, closeModal, errorBox, notice, loading, skeleton, empty, setStatus, toast, copyText, parseJson, fmtJson, short, formatBytes, formatNumber, listCollections, collectionSelect, dbState, navigate, isAdmin, isStatus, server, prefs, savePrefs, applyTheme, ACCENTS, getSession, setSession, requestLog, describeError, icon, timeAgo, head, statusDot } from "./core.js";
 import { opChip } from "./views-data.js";
 
-const head = (title, lede, actions) => el("div", { class: "page-head" }, el("div", {}, el("h1", {}, title), el("p", { class: "lede" }, lede)), actions ? el("div", { class: "row" }, actions) : null);
 
 // ------------------------------------------------------------ changes
 
@@ -239,36 +238,6 @@ views.functions = (root) => {
   refresh();
 };
 
-// ------------------------------------------------------------ cluster
-
-views.cluster = (root) => {
-  root.appendChild(head("Cluster and metrics", "Engine statistics, OpenMetrics output, read-only and leader state for Raft followers, and the sharding router's topology when this address is a router.", [btn("Refresh", () => load(), { icon: "refresh" })]));
-  const statsBox = el("div", {}, skeleton(2)); const metricsBox = el("div", {}, skeleton(5)); const roBox = el("div", {}, skeleton(1)); const topoBox = el("div", {}, skeleton(1));
-  const load = async () => {
-    try { const s = await call({ stats: true }); setStatus(statsBox, el("div", { class: "stack" }, el("div", { class: "kpis" }, kpi(s.collections ?? "?", "collections"), kpi(s.indexes ?? "?", "indexes"), kpi((s.segments_l0 || 0) + (s.segments_l1 || 0), "segments"), kpi(formatBytes(s.segment_bytes || 0), "segment bytes"), kpi(formatBytes(s.memtable_bytes || 0), "memtable"), kpi(s.writes ?? "?", "writes since start"), kpi(s.livePipelines ?? 0, "live pipelines")), el("div", { class: "muted mono" }, `actor ${s.actor}  hlc ${s.hlc}  version ${s.version}`), el("details", {}, el("summary", {}, "All statistics"), jsonView(s)))); }
-    catch (e) { setStatus(statsBox, errorBox(e)); }
-    try {
-      const r = await db.raw("GET", "/metrics"); const text = await r.text();
-      const rows = text.split("\n").filter((l) => l.startsWith("mmdb_") && !l.includes("_bucket")).map((l) => { const i = l.lastIndexOf(" "); return [el("code", {}, l.slice(0, i)), el("span", { class: "mono" }, l.slice(i + 1))]; });
-      setStatus(metricsBox, el("div", { class: "stack" }, table(["Metric", { label: "Value", num: true }], rows, { emptyText: "No mmdb_ metrics in the response" }), el("details", {}, el("summary", {}, "Raw /metrics"), el("pre", { class: "code" }, text))));
-    } catch (e) { setStatus(metricsBox, errorBox(e)); }
-    try {
-      await call({ put: "_ui_probe", key: "probe", value: new Date().toISOString(), ttl: "1m" });
-      setStatus(roBox, el("div", { class: "row" }, chip("accepts writes", "ok"), el("span", { class: "muted" }, "Standalone server or Raft leader.")));
-    } catch (e) {
-      if (isStatus(e, 503)) setStatus(roBox, el("div", { class: "row" }, chip("read-only follower", "warn"), el("span", {}, e.message)));
-      else if (isStatus(e, 403)) setStatus(roBox, el("div", { class: "row" }, chip("unknown", "neutral"), el("span", { class: "muted" }, "Your role cannot write the probe.")));
-      else setStatus(roBox, errorBox(e));
-    }
-    try { const r = await db.json("GET", "/v1/router/topology"); setStatus(topoBox, el("div", { class: "stack" }, chip("this address is a sharding router", "ok"), jsonView(r))); }
-    catch (e) { setStatus(topoBox, el("span", { class: "muted" }, isStatus(e, 404) ? "Not a router: single server or Raft node." : describeError(e))); }
-  };
-  root.appendChild(card("Engine", statsBox));
-  root.appendChild(el("div", { class: "grid-2" }, card("Write availability", roBox), card("Router topology", topoBox)));
-  root.appendChild(card("Metrics", metricsBox));
-  load();
-};
-
 // ------------------------------------------------------------ users
 
 const ROLE_OPTIONS = ["admin", "writer", "reader"];
@@ -345,6 +314,24 @@ views.ask = (root) => {
   const steps = el("input", { id: "ask-steps", type: "number", value: "6", min: "1", max: "20" });
   const asOf = el("input", { id: "ask-asof", type: "datetime-local" });
   const scope = el("div", { class: "row wrap", id: "ask-scope" });
+  const provider = el("select", { id: "ask-provider", "aria-label": "Provider" }, el("option", { value: "" }, "Server default"));
+  const model = el("input", { id: "ask-model", placeholder: "provider default", list: "ask-models", autocomplete: "off" });
+  const modelList = el("datalist", { id: "ask-models" });
+  const provInfo = el("span", { class: "muted" });
+  let providers = [];
+  const MODEL_HINTS = { anthropic: ["claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5"], deepseek: ["deepseek-chat", "deepseek-reasoner"], openai: ["gpt-4.1", "gpt-4.1-mini", "o4-mini"], groq: ["llama-3.3-70b-versatile", "openai/gpt-oss-120b"], openrouter: ["deepseek/deepseek-chat", "anthropic/claude-sonnet-4.5"], mistral: ["mistral-large-latest", "mistral-small-latest"], gemini: ["gemini-2.5-flash", "gemini-2.5-pro"], ollama: ["llama3.1", "qwen2.5", "mistral"] };
+  const renderModelHints = () => { const p = providers.find((x) => x.id === provider.value) || providers.find((x) => x.default); modelList.textContent = ""; const hints = new Set(p ? [p.model, ...(MODEL_HINTS[p.id] || MODEL_HINTS[p.kind] || [])] : []); for (const h of hints) if (h) modelList.appendChild(el("option", { value: h })); model.placeholder = p ? `default: ${p.model}` : "provider default"; };
+  const loadProviders = async () => {
+    try {
+      const s = await call({ stats: true }); providers = (s.ai && s.ai.askProviders) || [];
+      provider.textContent = ""; provider.appendChild(el("option", { value: "" }, providers.length ? `Server default (${(providers.find((p) => p.default) || providers[0]).id})` : "No provider configured"));
+      for (const p of providers) provider.appendChild(el("option", { value: p.id }, `${p.id} (${p.model})`));
+      const want = localStorage.getItem("mmdb-ui-ask-provider"); if (want && providers.some((p) => p.id === want)) provider.value = want;
+      setStatus(provInfo, providers.length ? null : el("span", {}, "No language model is configured. ", isAdmin() ? el("a", { href: "#agents" }, "Add a provider under Agents and MCP.") : "Ask an administrator to add one under Agents and MCP."));
+      renderModelHints();
+    } catch (e) { setStatus(provInfo, errorBox(e)); }
+  };
+  provider.addEventListener("change", () => { localStorage.setItem("mmdb-ui-ask-provider", provider.value); model.value = ""; renderModelHints(); });
   const out = el("div", { class: "stack" });
   const hist = el("div");
   const chosen = new Set();
@@ -360,7 +347,7 @@ views.ask = (root) => {
     setStatus(hist, h.length ? el("div", { class: "stack tight" }, ...h.map((x) => el("button", { type: "button", class: "menu-item", onclick: () => { q.value = x.q; run(); } }, icon("history"), el("span", { class: "grow" }, short(x.q, 90)), el("span", { class: "muted" }, timeAgoSafe(x.at))))) : el("span", { class: "muted" }, "Questions you ask appear here."));
   };
   const renderAnswer = (r, question, ms) => {
-    const stepsEl = (r.steps || []).map((st, i) => el("details", { class: "step" }, el("summary", {}, el("span", { class: "row tight" }, chip(`step ${i + 1}`), el("code", {}, short(JSON.stringify(st.request), 110)), el("span", { class: "muted" }, `${st.elapsed_ms ?? "?"} ms`))), el("div", { class: "grid-2" }, el("div", { class: "stack tight" }, el("div", { class: "muted" }, "Request the model ran"), jsonView(st.request), btn("Open in Query", () => { localStorage.setItem("mmdb-ui-query-draft", JSON.stringify(st.request, null, 2)); navigate("query"); }, { size: "small" })), el("div", { class: "stack tight" }, el("div", { class: "muted" }, "Result summary"), jsonView(st.result_summary)))));
+    const stepsEl = (r.steps || []).map((st, i) => el("details", { class: "step" }, el("summary", {}, el("span", { class: "row tight" }, chip(`step ${i + 1}`), el("code", {}, short(JSON.stringify(st.request), 110)), el("span", { class: "muted" }, `${st.elapsedMs ?? st.elapsed_ms ?? "?"} ms`))), el("div", { class: "grid-2" }, el("div", { class: "stack tight" }, el("div", { class: "muted" }, "Request the model ran"), jsonView(st.request), btn("Open in Query", () => { localStorage.setItem("mmdb-ui-query-draft", JSON.stringify(st.request, null, 2)); navigate("query"); }, { size: "small" })), el("div", { class: "stack tight" }, el("div", { class: "muted" }, "Result summary"), jsonView(st.result ?? st.result_summary ?? null)))));
     const usage = r.usage && typeof r.usage === "object" ? Object.entries(r.usage).filter(([, v]) => typeof v === "number").map(([k, v]) => chip(`${k} ${formatNumber(v)}`)) : [];
     out.prepend(card(el("div", { class: "row" }, el("span", { class: "strong grow" }, question), el("span", { class: "muted" }, `${ms.toFixed(0)} ms`)), el("div", { class: "stack" }, el("div", { class: "answer" }, ...String(r.answer || "").split(/\n{2,}/).map((p) => el("p", {}, p))), el("div", { class: "row tight" }, chip(r.model || "model", "neutral"), chip(`${(r.steps || []).length} queries`), ...usage), stepsEl.length ? el("div", { class: "stack tight" }, el("div", { class: "muted" }, "Queries the model ran"), ...stepsEl) : el("span", { class: "muted" }, "The model answered without running a query.")), [btn("Copy answer", () => copyText(String(r.answer || "")), { size: "small", icon: "copy" })]));
   };
@@ -370,6 +357,8 @@ views.ask = (root) => {
     const t0 = performance.now();
     try {
       const req = { ask: question, readonly: readonly.checked, maxSteps: Number(steps.value) || 6 };
+      if (provider.value) req.provider = provider.value;
+      if (model.value.trim()) req.model = model.value.trim();
       if (chosen.size) req.collections = [...chosen];
       if (asOf.value) req.asOf = new Date(asOf.value).toISOString();
       const r = await call(req);
@@ -379,10 +368,10 @@ views.ask = (root) => {
   };
   q.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.key === "Enter") run(); });
   root.appendChild(el("div", { class: "grid-3-1" },
-    card("Question", el("div", { class: "stack" }, q, el("div", { class: "row wrap" }, toggle("Read-only (the model may not write)", readonly), field("Max queries", steps), field("As of (time travel)", asOf)), field("Limit to collections (optional)", scope), el("div", { class: "row" }, btn("Ask (Ctrl+Enter)", run, { kind: "primary", icon: "spark" }), btn("Clear", () => { out.textContent = ""; }, { size: "small" })))),
+    card("Question", el("div", { class: "stack" }, q, el("div", { class: "grid-4" }, field("Provider", provider), field("Model (optional override)", model), field("Max queries", steps), field("As of (time travel)", asOf)), modelList, el("div", { class: "row wrap" }, toggle("Read-only (the model may not write)", readonly), provInfo), field("Limit to collections (optional)", scope), el("div", { class: "row" }, btn("Ask (Ctrl+Enter)", run, { kind: "primary", icon: "spark" }), btn("Clear", () => { out.textContent = ""; }, { size: "small" })))),
     card("Recent questions", hist)));
   root.appendChild(out);
-  renderScope(); renderHistory();
+  renderScope(); renderHistory(); loadProviders();
   root.addEventListener("db-changed", renderScope);
 };
 function timeAgoSafe(ms) { try { return new Date(ms).toLocaleTimeString(); } catch { return ""; } }
@@ -456,14 +445,67 @@ views.agents = (root) => {
       else setStatus(toolsBox, errorBox(e));
     }
   };
+  const admin = isAdmin();
   const loadProviders = async () => {
+    setStatus(provBox, skeleton(3));
     try {
       const s = await call({ stats: true }); const ai = s.ai || {};
+      const active = ai.askProviders || [];
+      let info = null;
+      if (admin) { try { info = await db.ai.providers(); } catch (e) { if (!isStatus(e, 404)) throw e; } }
       const row = (label, v) => el("div", { class: "row" }, el("span", { class: "muted", style: "min-width:12rem" }, label), v ? chip(String(v), "ok") : chip("not configured", "warn"));
-      setStatus(provBox, el("div", { class: "stack tight" }, row("Ask (language model)", ai.askProvider), row("Embeddings", ai.embedProvider), row("Embedding dimensions", ai.dims), el("p", { class: "muted" }, "Configure with environment variables on the server: ANTHROPIC_API_KEY (or `ant auth login`) for Ask; VOYAGE_API_KEY, or MMDB_EMBED_URL + MMDB_EMBED_API_KEY for hosted embeddings; without them the built-in local embedder is used."), el("p", { class: "muted" }, authHint)));
+      const list = active.length
+        ? el("div", { class: "stack tight" }, ...active.map((p) => el("div", { class: "provider-row" + (p.default ? " default" : "") }, el("div", { class: "stack tight" }, el("div", { class: "row tight" }, el("span", { class: "strong" }, p.id), chip(p.kind, "neutral"), p.default ? chip("default", "ok") : null), el("div", { class: "mono" }, `${p.model}${p.url ? `  ·  ${p.url}` : ""}`)),
+            admin && info ? el("div", { class: "row tight" }, p.default ? null : btn("Make default", async () => { try { await db.ai.setDefault(p.id); toast(`${p.id} is now the default`); loadProviders(); } catch (e) { toast(describeError(e), "bad"); } }, { size: "small" }), btn("Edit", () => openProvider(info, p), { size: "small", icon: "edit" }), info.stored.some((x) => x.id === p.id) ? btn("Remove", async () => { if (!(await confirmDialog("Remove provider", `Remove the stored provider "${p.id}"? Providers set through environment variables stay.`, "Remove"))) return; try { await db.ai.removeProvider(p.id); toast(`Removed ${p.id}`); loadProviders(); } catch (e) { toast(describeError(e), "bad"); } }, { size: "small", kind: "danger" }) : el("span", { class: "muted", title: "Configured through environment variables; edit saves an override to the config file" }, "env")) : null)))
+        : notice(admin ? "No language model is configured. Add one below: a DeepSeek, OpenAI, Groq or other OpenAI-compatible key, or Anthropic via `ant auth login` on the server." : "No language model is configured; an administrator can add one here.", "warn");
+      const anth = info ? el("div", { class: "row" }, el("span", { class: "muted", style: "min-width:12rem" }, "Anthropic sign-in on the server"), info.anthropicSignedIn ? chip("signed in (ant auth login or API key)", "ok") : chip("not signed in", "warn"), info.anthropicSignedIn ? null : el("span", { class: "muted" }, "On the server run ", el("code", {}, "ant auth login"), " (or set ANTHROPIC_API_KEY) and restart, or add an Anthropic key below.")) : null;
+      setStatus(provBox, el("div", { class: "stack" }, list, el("div", { class: "stack tight" }, row("Default for Ask", ai.askProvider && ai.askProvider !== "none" ? ai.askProvider : null), row("Embeddings", ai.embedProvider), row("Embedding dimensions", ai.dims), anth), info ? el("p", { class: "muted" }, `Providers you add here are saved to ${info.configPath} on the server (owner-only permissions) and applied immediately; environment variables (ANTHROPIC_API_KEY, DEEPSEEK_API_KEY, OPENAI_API_KEY, GROQ_API_KEY, OPENROUTER_API_KEY, MISTRAL_API_KEY, GEMINI_API_KEY, OLLAMA_MODEL, MMDB_ASK_URL) configure them without the console.`) : el("p", { class: "muted" }, "Embeddings: VOYAGE_API_KEY, or MMDB_EMBED_URL + MMDB_EMBED_API_KEY for hosted embeddings; without them the built-in local embedder is used."), el("p", { class: "muted" }, authHint),
+        admin && info ? el("div", { class: "row" }, btn("Add provider", () => openProvider(info), { kind: "primary", icon: "plus" })) : admin && !info ? notice("This server has no /v1/ai/providers endpoint (started with --no-ai or an older build): configure providers with environment variables.", "warn") : null));
     } catch (e) { setStatus(provBox, errorBox(e)); }
   };
-  root.appendChild(el("div", { class: "grid-2" }, card("Connect", el("div", { class: "stack" }, el("div", { class: "row" }, el("span", { class: "muted" }, "MCP endpoint"), el("code", {}, url), btn("Copy", () => copyText(url), { size: "small", icon: "copy" })), ...snippetCards)), el("div", { class: "stack" }, card("AI providers", provBox, [btn("Refresh", loadProviders, { size: "small", icon: "refresh" })]), card("Why MCP", el("div", { class: "stack tight" }, el("p", {}, "An agent connected over MCP gets typed tools instead of raw SQL or HTTP: it can discover the schema from inferred shapes, run bounded queries, search by meaning, and keep memories across sessions in this database."), el("p", { class: "muted" }, "Tools respect the connecting user's role: a reader sees only read tools; mutating tools need writer or admin."))))));
+  const openProvider = (info, existing) => {
+    const presets = info.presets || [];
+    const preset = el("select", { id: "pv-preset", "aria-label": "Preset" }, el("option", { value: "" }, "Choose a vendor preset"), presets.map((p) => el("option", { value: p.id }, p.id)));
+    const id = el("input", { id: "pv-id", value: existing ? existing.id : "", placeholder: "deepseek", pattern: "[A-Za-z0-9_-]{1,40}", disabled: !!existing, autocomplete: "off" });
+    const kind = el("select", { id: "pv-kind" }, el("option", { value: "openai" }, "OpenAI-compatible chat API"), el("option", { value: "anthropic" }, "Anthropic (official SDK)"));
+    const url = el("input", { id: "pv-url", value: existing && existing.url ? existing.url.replace(/\/chat\/completions$/, "") : "", placeholder: "https://api.deepseek.com/v1", autocomplete: "off" });
+    const model = el("input", { id: "pv-model", value: existing ? existing.model || "" : "", placeholder: "deepseek-chat", autocomplete: "off" });
+    const key = el("input", { id: "pv-key", type: "password", autocomplete: "new-password", placeholder: existing ? "leave empty to keep the stored key" : "sk-... (or env:VAR_NAME)" });
+    const keyHint = el("span", { class: "field-hint" }, "Stored on the server only; never shown again. Use env:NAME to read it from the server's environment.");
+    const makeDefault = el("input", { type: "checkbox", id: "pv-default", checked: existing ? !!existing.default : !(info.active || []).length });
+    const test = el("input", { type: "checkbox", id: "pv-test", checked: true });
+    const err = el("div"); const result = el("div");
+    if (existing) kind.value = existing.kind;
+    const syncKind = () => { url.disabled = kind.value === "anthropic"; url.placeholder = kind.value === "anthropic" ? "SDK default (api.anthropic.com)" : "https://api.deepseek.com/v1"; key.placeholder = kind.value === "anthropic" && !existing ? "optional when the server is signed in with ant auth login" : key.placeholder; };
+    kind.addEventListener("change", syncKind); syncKind();
+    preset.addEventListener("change", () => { const p = presets.find((x) => x.id === preset.value); if (!p) return; if (!existing) id.value = p.id; kind.value = p.kind; url.value = p.url || ""; model.value = p.model || ""; syncKind(); setStatus(keyHint, el("span", {}, p.keyEnv ? `Key: paste it here, or set ${p.keyEnv} on the server and restart.` : p.id === "ollama" ? "Ollama needs no key; make sure the server can reach it." : "Any endpoint that speaks /chat/completions with tools.")); });
+    const save = async (andTest) => {
+      setStatus(err, null); setStatus(result, loading(andTest ? "Saving and testing (the model answers one short prompt)" : "Saving"));
+      try {
+        const pid = (existing ? existing.id : id.value.trim());
+        if (!/^[A-Za-z0-9_-]{1,40}$/.test(pid)) throw new Error("Provider id: 1-40 letters, digits, - or _");
+        const body = { kind: kind.value, default: makeDefault.checked, test: andTest };
+        if (kind.value === "openai") { if (!url.value.trim()) throw new Error("URL is required for an OpenAI-compatible provider"); body.url = url.value.trim(); if (!model.value.trim()) throw new Error("Model is required"); }
+        if (model.value.trim()) body.model = model.value.trim();
+        if (key.value.trim()) body.apiKey = key.value.trim();
+        const r = await db.ai.setProvider(pid, body);
+        key.value = "";
+        const t = r.test;
+        setStatus(result, el("div", { class: "stack tight" }, el("div", { class: "row tight" }, chip("saved", "ok"), r.summary && r.summary.askError ? chip("warning", "warn") : null), t ? (t.ok ? el("div", { class: "row tight" }, statusDot("ok", `test passed with ${t.model || pid}`), el("span", { class: "muted" }, short(t.answer || "", 120))) : el("div", { class: "notice bad" }, icon("alert"), el("span", {}, `test failed: ${t.error || "unknown error"}`))) : null, r.summary && r.summary.askError ? el("span", { class: "muted" }, r.summary.askError) : null));
+        toast(t && !t.ok ? `Saved ${pid}, but the test failed` : `Saved ${pid}`, t && !t.ok ? "bad" : "ok");
+        loadProviders();
+      } catch (e) { setStatus(result, null); setStatus(err, errorBox(e)); }
+    };
+    openModal(existing ? `Edit provider ${existing.id}` : "Add a language-model provider", el("div", { class: "stack" },
+      existing ? null : field("Preset", preset, "Fills the kind, URL and model for a known vendor"),
+      el("div", { class: "grid-2" }, field("Id (used as `provider` in requests)", id), field("Kind", kind)),
+      field("API base URL", url, "for OpenAI-compatible APIs, e.g. https://api.deepseek.com/v1, https://api.openai.com/v1, http://127.0.0.1:11434/v1"),
+      field("Model", model),
+      el("label", { class: "field" }, el("span", { class: "field-label" }, "API key"), key, keyHint),
+      el("div", { class: "row" }, toggle("Make this the default provider", makeDefault), toggle("Test after saving", test)),
+      err, result), [btn("Cancel", closeModal), btn("Save", () => save(test.checked), { kind: "primary" })], { wide: true });
+  };
+  root.appendChild(el("div", { class: "grid-2" }, card("Connect", el("div", { class: "stack" }, el("div", { class: "row" }, el("span", { class: "muted" }, "MCP endpoint"), el("code", {}, url), btn("Copy", () => copyText(url), { size: "small", icon: "copy" })), ...snippetCards)), el("div", { class: "stack" }, card("Language-model providers for Ask", provBox, [btn("Refresh", loadProviders, { size: "small", icon: "refresh" })]), card("Why MCP", el("div", { class: "stack tight" }, el("p", {}, "An agent connected over MCP gets typed tools instead of raw SQL or HTTP: it can discover the schema from inferred shapes, run bounded queries, search by meaning, and keep memories across sessions in this database."), el("p", { class: "muted" }, "Tools respect the connecting user's role: a reader sees only read tools; mutating tools need writer or admin."))))));
   root.appendChild(card("Tools exposed by this server", toolsBox, [btn("Refresh", loadTools, { size: "small", icon: "refresh" })]));
   loadTools(); loadProviders();
 };

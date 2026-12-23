@@ -109,6 +109,10 @@ export function skeleton(rows = 4) { return el("div", { class: "skeleton", "aria
 export function empty(text, action) { return el("div", { class: "empty" }, icon("empty"), el("p", {}, text), action || null); }
 export function pre(v) { return el("pre", { class: "code" }, typeof v === "string" ? v : fmtJson(v)); }
 export function kpi(value, label, hint) { return el("div", { class: "kpi" }, el("div", { class: "kpi-v" }, typeof value === "number" ? formatNumber(value) : String(value)), el("div", { class: "kpi-k" }, label), hint ? el("div", { class: "kpi-h" }, hint) : null); }
+/** Page header: title, lede and optional action buttons. */
+export function head(title, lede, actions) { return el("div", { class: "page-head" }, el("div", {}, el("h1", {}, title), lede ? el("p", { class: "lede" }, lede) : null), actions ? el("div", { class: "row" }, actions) : null); }
+/** A coloured status dot with a label: kind ok|warn|bad|neutral. */
+export function statusDot(kind, label) { return el("span", { class: `status ${kind}` }, el("span", { class: "status-dot", "aria-hidden": "true" }), label); }
 export function card(title, body, actions) {
   return el("section", { class: "card" }, title ? el("header", { class: "card-head" }, typeof title === "string" ? el("h2", {}, title) : title, actions ? el("div", { class: "row" }, actions) : null) : null, el("div", { class: "card-body" }, body));
 }
@@ -181,6 +185,10 @@ const ICONS = {
   up: "M12 20V8m-5 5 5-5 5 5M4 4h16",
   link: "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1m1 7.7a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1",
   history: "M3 12a9 9 0 1 0 3-6.7M3 4v5h5m4-1v5l3 2",
+  shards: "M3 5h7v6H3zm11 0h7v6h-7zM3 14h7v6H3zm11 0h7v6h-7z",
+  chart: "M4 20V10m5 10V4m5 16v-7m5 7V8",
+  shield: "M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6l-8-3zm-3 9 2 2 4-4",
+  dot: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z",
 };
 export function icon(name, cls = "") {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -299,10 +307,15 @@ export function openModal(title, body, actions = [], opts = {}) {
   m.classList.remove("hidden");
   const first = b.querySelector("input,textarea,select,button"); if (first) first.focus();
 }
-export function closeModal() { modal().classList.add("hidden"); }
+let onModalClose = null;
+export function closeModal() { modal().classList.add("hidden"); const cb = onModalClose; onModalClose = null; if (cb) cb(); }
 export function confirmDialog(title, text, okLabel = "Confirm", kind = "danger") {
   return new Promise((resolve) => {
-    openModal(title, el("p", {}, text), [btn("Cancel", () => { closeModal(); resolve(false); }), btn(okLabel, () => { closeModal(); resolve(true); }, { kind })]);
+    let done = false;
+    const finish = (v) => { if (done) return; done = true; onModalClose = null; closeModal(); resolve(v); };
+    openModal(title, el("p", {}, text), [btn("Cancel", () => finish(false)), btn(okLabel, () => finish(true), { kind })]);
+    // Esc or a backdrop click counts as cancel.
+    onModalClose = () => { if (!done) { done = true; resolve(false); } };
   });
 }
 export function jsonDialog(title, initial, okLabel, onOk, opts = {}) {
@@ -402,7 +415,7 @@ export const NAV = [
   { group: "Sync", items: [{ key: "sync", label: "Offline replica", icon: "sync" }] },
   { group: "Compute", items: [{ key: "functions", label: "Functions", icon: "cpu" }] },
   { group: "AI", items: [{ key: "ask", label: "Ask", icon: "spark" }, { key: "memory", label: "Memory", icon: "brain" }, { key: "agents", label: "Agents and MCP", icon: "plug" }] },
-  { group: "Operate", items: [{ key: "cluster", label: "Cluster", icon: "cluster" }, { key: "users", label: "Users", icon: "users", admin: true }, { key: "admin", label: "Admin", icon: "gear" }] },
+  { group: "Operate", items: [{ key: "replication", label: "Replication", icon: "cluster" }, { key: "sharding", label: "Sharding", icon: "shards" }, { key: "cluster", label: "Metrics", icon: "chart" }, { key: "users", label: "Users", icon: "users", admin: true }, { key: "admin", label: "Admin", icon: "gear" }] },
 ];
 export function viewTitle(key) { for (const g of NAV) for (const i of g.items) if (i.key === key) return i.label; return key; }
 export function navigate(key) { location.hash = `#${key}`; }

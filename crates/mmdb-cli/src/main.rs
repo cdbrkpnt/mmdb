@@ -69,6 +69,13 @@ enum Cmd {
         #[arg(long)]
         raft_peers: Option<String>,
     },
+    /// Manage console/API accounts directly in a store (server must be stopped): lockout recovery and scripting.
+    Users {
+        /// Store directory.
+        store: PathBuf,
+        #[command(subcommand)]
+        action: UsersAction,
+    },
     /// Speak the Model Context Protocol over stdio for a local store, or forward to a server's /mcp.
     Mcp {
         /// Local store directory or http(s) URL of a running server.
@@ -358,6 +365,46 @@ fn import(engine: &Engine, coll: &str, file: &Path) -> Result<u64> {
     Ok(n)
 }
 
+#[derive(Subcommand)]
+enum UsersAction {
+    /// List accounts and roles.
+    List,
+    /// Create an account. The password is read from MMDB_PASSWORD or prompted on the terminal.
+    Add {
+        name: String,
+        /// Roles: admin, writer, reader (repeatable).
+        #[arg(long, default_values_t = vec!["reader".to_string()])]
+        roles: Vec<String>,
+    },
+    /// Set a new password (from MMDB_PASSWORD or a prompt) and/or roles.
+    Set {
+        name: String,
+        #[arg(long)]
+        roles: Vec<String>,
+        /// Change the password.
+        #[arg(long)]
+        password: bool,
+    },
+    /// Delete an account (the last admin cannot be deleted).
+    Remove { name: String },
+}
+
+fn read_password(prompt: &str) -> Result<String> {
+    if let Ok(p) = std::env::var("MMDB_PASSWORD") {
+        if !p.is_empty() {
+            return Ok(p);
+        }
+    }
+    eprint!("{prompt}: ");
+    let mut line = String::new();
+    std::io::stdin().read_line(&mut line)?;
+    let p = line.trim_end_matches(['\r', '\n']).to_string();
+    if p.len() < 8 {
+        return Err(anyhow!("password must be at least 8 characters"));
+    }
+    Ok(p)
+}
+
 fn main() -> Result<()> {
     let cli = Cli::parse();
     let (mem, cache) = (cli.memtable_mb, cli.cache_mb);
@@ -368,6 +415,7 @@ fn main() -> Result<()> {
             let auth = auth_file.map(|p| mmdb_server::AuthConfig::from_file(&p).with_context(|| format!("reading auth file {}", p.display()))).transpose()?;
             let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build()?;
             let mut leader_hint: Option<Arc<dyn Fn() -> Option<String> + Send + Sync>> = None;
+            let mut cluster_status: Option<mmdb_server::ClusterStatus> = None;
             if let Some(id) = raft_id {
                 let rl: std::net::SocketAddr =
                     raft_listen.as_deref().ok_or_else(|| anyhow!("--raft-listen is required with --raft-id"))?.parse().context("bad --raft-listen")?;
@@ -382,6 +430,8 @@ fn main() -> Result<()> {
                 let h = Arc::new(handle);
                 let h2 = h.clone();
                 leader_hint = Some(Arc::new(move || h2.leader().map(|(id, a)| format!("{id}@{a}"))));
+                let h3 = h.clone();
+                cluster_status = Some(Arc::new(move || h3.info()));
                 std::mem::forget(h); // lives for the process
             }
             if triggers {
@@ -390,10 +440,15 @@ fn main() -> Result<()> {
             if !no_ai {
                 let summary = mmdb_ai::install(&engine);
                 match &summary.ask {
-                    Some(model) => eprintln!("mmdb ai: ask via {model}; embeddings {} ({} dims)", summary.embed, summary.dims),
+                    Some(model) => eprintln!(
+                        "mmdb ai: ask via {model} (providers: {}); embeddings {} ({} dims)",
+                        summary.ask_providers.join(", "),
+                        summary.embed,
+                        summary.dims
+                    ),
                     None => eprintln!(
                         "mmdb ai: ask unavailable ({}); embeddings {} ({} dims)",
-                        summary.ask_error.clone().unwrap_or_else(|| "no Anthropic credentials".into()),
+                        summary.ask_error.clone().unwrap_or_else(|| "no language-model provider configured".into()),
                         summary.embed,
                         summary.dims
                     ),
@@ -424,8 +479,42 @@ fn main() -> Result<()> {
             rt.block_on(mmdb_server::serve(
                 engine,
                 addr,
-                mmdb_server::ServerOptions { token, auth, leader_hint, ui: Some(!no_ui), mcp: Some(!no_mcp), ..Default::default() },
+                mmdb_server::ServerOptions {
+                    token,
+                    auth,
+                    leader_hint,
+                    cluster_status,
+                    ui: Some(!no_ui),
+                    mcp: Some(!no_mcp),
+                    ai_admin: Some(!no_ai),
+                    ..Default::default()
+                },
             ))?;
+        }
+        Cmd::Users { store, action } => {
+            let engine = open(&store, mem, cache)?;
+            let print = |u: &mmdb_server::users::UserInfo| println!("{:<24} {}", u.name, u.roles.join(","));
+            match action {
+                UsersAction::List => {
+                    for u in mmdb_server::users::list(&engine)? {
+                        print(&u);
+                    }
+                }
+                UsersAction::Add { name, roles } => {
+                    let pw = read_password(&format!("password for {name}"))?;
+                    print(&mmdb_server::users::create(&engine, &name, &pw, &roles)?);
+                }
+                UsersAction::Set { name, roles, password } => {
+                    let pw = if password { Some(read_password(&format!("new password for {name}"))?) } else { None };
+                    let roles = if roles.is_empty() { None } else { Some(roles) };
+                    print(&mmdb_server::users::update(&engine, &name, pw.as_deref(), roles.as_deref())?);
+                }
+                UsersAction::Remove { name } => {
+                    mmdb_server::users::delete(&engine, &name)?;
+                    println!("removed {name}");
+                }
+            }
+            engine.flush()?;
         }
         Cmd::Mcp { target, readonly, token } => {
             if target.starts_with("http://") || target.starts_with("https://") {

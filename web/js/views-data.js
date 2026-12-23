@@ -23,11 +23,11 @@ views.home = (root) => {
       setStatus(collCard, cols.length ? table(["Collection", "Kind", { label: "Documents", num: true }], cols.map((c, i) => [el("a", { href: "#documents", onclick: () => localStorage.setItem("mmdb-ui-coll", c.short) }, c.short), kindChip(c), formatNumber(counts[i] ?? "?")])) : empty("No collections in this database yet", btn("Create one", () => navigate("collections"), { kind: "primary", size: "small" })));
       setStatus(engineCard, el("div", { class: "stack" }, el("div", { class: "kv-grid" },
         kv("Version", stats.version), kv("Actor", el("code", {}, String(stats.actor || "").slice(0, 16))), kv("Segments", `${(stats.segments_l0 || 0) + (stats.segments_l1 || 0)} (${formatBytes(stats.segment_bytes || 0)})`), kv("Memtable", formatBytes(stats.memtable_bytes || 0)), kv("Writes since start", formatNumber(stats.writes ?? 0)), kv("Cache hit ratio", ratio(stats.cache_hits, stats.cache_misses)), kv("Open snapshots", formatNumber(stats.open_snapshots ?? 0)), kv("Compactions", formatNumber(stats.compactions ?? 0))),
-        el("div", { class: "row" }, btn("Cluster view", () => navigate("cluster"), { size: "small", icon: "cluster" }), btn("Run maintenance", async () => { try { const r = await call({ maintenance: true }); toast(`Maintenance: ${Object.entries(r).map(([k, v]) => `${k} ${v}`).join(", ")}`); } catch (e) { toast(describeError(e), "bad"); } }, { size: "small" }))));
+        el("div", { class: "row" }, btn("Metrics", () => navigate("cluster"), { size: "small", icon: "chart" }), btn("Replication", () => navigate("replication"), { size: "small", icon: "cluster" }), btn("Run maintenance", async () => { try { const r = await call({ maintenance: true }); toast(`Maintenance: ${Object.entries(r).map(([k, v]) => `${k} ${v}`).join(", ")}`); } catch (e) { toast(describeError(e), "bad"); } }, { size: "small" }))));
     } catch (e) { setStatus(collCard, errorBox(e)); setStatus(dbCard, errorBox(e)); setStatus(engineCard, errorBox(e)); }
     try {
       const r = await call({ changes: true, since: 0, limit: 2000 });
-      const last = (r.changes || []).filter((c) => prefs.showSystem || !String(c.collection).startsWith("_system.")).slice(-12).reverse();
+      const last = (r.changes || []).filter((c) => !/(^|\.)_ui_/.test(String(c.collection)) && (prefs.showSystem || !String(c.collection).startsWith("_system."))).slice(-12).reverse();
       setStatus(changesCard, last.length ? table(["Op", "Collection", "Id", "When"], last.map((c) => [opChip(c.op), el("code", {}, c.collection), el("span", { class: "mono" }, short(c.id, 40)), timeAgo(c.time && c.time.$date)])) : empty("No changes recorded yet"));
     } catch (e) { setStatus(changesCard, errorBox(e)); }
   })();

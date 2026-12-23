@@ -6,6 +6,7 @@ license.workspace = true
 
 [dependencies]
 mmdb-core = { path = "../mmdb-core" }
+mmdb-ai = { path = "../mmdb-ai" }
 mmdb-types = { path = "../mmdb-types" }
 mmdb-mcp = { path = "../mmdb-mcp" }
 axum = { workspace = true }

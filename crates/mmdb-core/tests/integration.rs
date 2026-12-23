@@ -637,3 +637,29 @@ fn databases() {
     assert!(run_err(&e, j!({"dropDatabase": "_system"})).contains("cannot be dropped"));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn dropping_a_mergeable_collection_forgets_its_op_log() {
+    let d1 = tmp("dropsync1");
+    let d2 = tmp("dropsync2");
+    let a = open(&d1);
+    let b = open(&d2);
+    run(&a, j!({"createCollection": "notes", "options": {"mergeable": true}}));
+    for i in 0..5 {
+        run(&a, j!({"insert": "notes", "docs": [{"_id": i, "n": i}]}));
+    }
+    assert!(a.ops_since(&Default::default(), None, None, 100).unwrap().len() >= 5);
+    run(&a, j!({"dropCollection": "notes"}));
+    assert_eq!(a.ops_since(&Default::default(), None, None, 100).unwrap().len(), 0, "op log must be cleared with the collection");
+    // recreate under the same name: a fresh replica sees only the new ops
+    run(&a, j!({"createCollection": "notes", "options": {"mergeable": true}}));
+    run(&a, j!({"insert": "notes", "docs": [{"_id": 100, "n": 100}]}));
+    run(&b, j!({"createCollection": "notes", "options": {"mergeable": true}}));
+    mmdb_core::sync::sync_with(&a, &mmdb_core::sync::LocalPeer(&b), None, 100).unwrap();
+    assert_eq!(run(&b, j!({"count": "notes"}))["count"], 1);
+    assert_eq!(run(&a, j!({"count": "notes"}))["count"], 1);
+    drop(a);
+    drop(b);
+    let _ = std::fs::remove_dir_all(&d1);
+    let _ = std::fs::remove_dir_all(&d2);
+}

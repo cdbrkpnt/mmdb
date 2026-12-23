@@ -3,6 +3,11 @@
 import { db, prefs, savePrefs, server, getSession, setSession, onUnauthorized, call, el, btn, chip, icon, field, toggle, errorBox, notice, setStatus, toast, openModal, closeModal, confirmDialog, applyTheme, cycleMode, ACCENTS, dbState, refreshDatabases, selectDatabase, listCollections, views, NAV, viewTitle, navigate, isAdmin, isStatus, describeError } from "./js/core.js";
 import "./js/views-data.js";
 import "./js/views-ops.js";
+import "./js/views-cluster.js";
+
+// Nothing a view does may surface as an uncaught rejection: show it and keep the shell alive.
+addEventListener("unhandledrejection", (e) => { e.preventDefault(); toast(describeError(e.reason), "bad"); });
+addEventListener("error", (e) => { if (e.message) toast(`Script error: ${e.message}`, "bad"); });
 
 applyTheme();
 
@@ -178,7 +183,7 @@ function showAuth(mode) {
 function hideAuth() {
   authShowing = null; document.body.classList.remove("auth-mode"); authScreen.textContent = ""; }
 
-onUnauthorized(() => { if (getSession().token) { setSession({}); toast("Your session expired. Sign in again.", "bad"); } showAuth("login"); });
+onUnauthorized(() => { closeMenu(); closeModal(); if (getSession().token) { setSession({}); toast("Your session expired. Sign in again.", "bad"); } showAuth("login"); });
 
 // ------------------------------------------------------------ command palette and shortcuts
 
@@ -212,7 +217,7 @@ function openPalette() {
   input.focus();
 }
 function showHelp() {
-  const rows = [["Ctrl K or /", "Open the command palette"], ["g then h / c / d / q / i", "Go to dashboard, collections, documents, query, indexes"], ["t", "Cycle theme mode"], ["Ctrl Enter", "Run the query or filter in the focused editor"], ["Esc", "Close dialogs and menus"], ["?", "This help"]];
+  const rows = [["Ctrl K or /", "Open the command palette"], ["g then h / c / d / q / i", "Go to dashboard, collections, documents, query, indexes"], ["g then a / m / r / x / e", "Go to ask, memory, replication, sharding, metrics"], ["t", "Cycle theme mode"], ["Ctrl Enter", "Run the query or filter in the focused editor"], ["Esc", "Close dialogs and menus"], ["?", "This help"]];
   openModal("Keyboard shortcuts", el("table", { class: "table" }, el("tbody", {}, rows.map(([k, d]) => el("tr", {}, el("td", {}, el("kbd", {}, k)), el("td", {}, d))))), [btn("Close", closeModal)]);
 }
 let chord = null;
@@ -225,9 +230,10 @@ addEventListener("keydown", (e) => {
   if (e.key === "?") { showHelp(); return; }
   if (e.key === "t") { cycleMode(); return; }
   if (e.key === "g") { chord = Date.now(); return; }
-  if (chord && Date.now() - chord < 1500) { const map = { h: "home", c: "collections", d: "documents", q: "query", i: "indexes", s: "sync", u: "users", a: "ask", m: "memory" }; if (map[e.key]) navigate(map[e.key]); chord = null; }
+  if (chord && Date.now() - chord < 1500) { const map = { h: "home", c: "collections", d: "documents", q: "query", i: "indexes", s: "sync", u: "users", a: "ask", m: "memory", r: "replication", x: "sharding", e: "cluster" }; if (map[e.key]) navigate(map[e.key]); chord = null; }
 });
 $("palette-btn").addEventListener("click", openPalette);
+$("modal").addEventListener("pointerdown", (e) => { if (e.target === e.currentTarget) closeModal(); });
 $("help-btn").addEventListener("click", showHelp);
 
 // ------------------------------------------------------------ boot

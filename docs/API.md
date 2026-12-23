@@ -960,21 +960,58 @@ The engine calls an **AI provider** (trait `mmdb_core::ai::AiProvider`, installe
 with `Engine::set_ai`) for embeddings and natural-language questions. The
 `mmdb-ai` crate supplies it; the server installs it at start-up (`serve --ai`,
 on by default). `{"stats": true}` reports `ai: {askProvider, embedProvider,
-dims, askAvailable}`.
+dims, askAvailable, askProviders: [{id, kind, model, url, default}]}`.
 
-### 17.1 Credentials and environment
+### 17.1 Providers, credentials and environment
 
-`ask` runs on Claude through the official Anthropic SDK. Credentials: run
+`ask` can run on several language-model providers at once. Two kinds exist:
+`anthropic` (Claude through the official Anthropic SDK; the default when its
+credentials exist) and `openai` (any OpenAI-compatible `/chat/completions`
+API with function calling: DeepSeek, OpenAI, Groq, OpenRouter, Mistral,
+Gemini's compatibility endpoint, Ollama, vLLM, LM Studio, ...). A request
+chooses with `"provider": "<id>"` and may override `"model"`; without
+`provider` the default one answers. Without any provider everything else
+still works and `ask` returns `unsupported` with instructions.
+
+Anthropic credentials: run
 `ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart`
-before starting the server. Without credentials everything else still works
-and `ask` returns `unsupported` with that instruction.
+before starting the server.
+
+Providers come from three sources, later ones overriding earlier ones by id:
+
+1. Environment variables (table below): each known vendor key adds a provider
+   with that vendor's id.
+2. The config file `MMDB_AI_CONFIG` (default `$XDG_CONFIG_HOME/mmdb/ai.json`,
+   mode 0600): `{"default": "deepseek", "providers": [{"id": "deepseek",
+   "kind": "openai", "url": "https://api.deepseek.com/v1", "apiKey": "sk-..."
+   or "env:DEEPSEEK_API_KEY", "model": "deepseek-chat"}, {"id": "anthropic",
+   "kind": "anthropic", "model": "claude-opus-5-6"}]}`.
+3. The admin endpoints below, which edit that file and apply it live.
 
 | Variable | Meaning |
 |---|---|
-| `ANTHROPIC_API_KEY` | API key for `ask` (or sign in with `ant auth login`) |
-| `MMDB_ASK_MODEL` | Model for `ask`, default `claude-opus-5-6` |
-| `MMDB_ASK_EFFORT` | `low` \| `medium` (default) \| `high` \| `xhigh` \| `max` |
-| `MMDB_ASK_STREAM` | `0` disables streaming responses (default on) |
+| `ANTHROPIC_API_KEY` | Anthropic key for provider `anthropic` (or sign in with `ant auth login`); `ANTHROPIC_MODEL` default `claude-opus-5-6` |
+| `DEEPSEEK_API_KEY` | adds `deepseek` (`https://api.deepseek.com/v1`, `deepseek-chat`); `DEEPSEEK_MODEL`, `DEEPSEEK_BASE_URL` |
+| `OPENAI_API_KEY` | adds `openai` (`gpt-4.1`); `OPENAI_MODEL`, `OPENAI_BASE_URL` |
+| `GROQ_API_KEY` | adds `groq` (`llama-3.3-70b-versatile`) |
+| `OPENROUTER_API_KEY` | adds `openrouter` (`deepseek/deepseek-chat`) |
+| `MISTRAL_API_KEY` | adds `mistral` (`mistral-large-latest`) |
+| `GEMINI_API_KEY` | adds `gemini` (Google's OpenAI-compatible endpoint, `gemini-2.5-flash`) |
+| `OLLAMA_MODEL` | adds `ollama` at `OLLAMA_HOST` (default `http://127.0.0.1:11434`), no key |
+| `MMDB_ASK_URL` | adds `custom`: any OpenAI-compatible base URL; `MMDB_ASK_API_KEY`, `MMDB_ASK_MODEL` |
+| `MMDB_ASK_PROVIDER` | id of the default provider (else `anthropic` when available, else the first configured) |
+| `MMDB_ASK_MODEL` | overrides the default provider's model |
+| `MMDB_ASK_EFFORT` | Anthropic only: `low` \| `medium` (default) \| `high` \| `xhigh` \| `max` |
+| `MMDB_ASK_STREAM` | Anthropic only: `0` disables streaming responses (default on) |
+
+Admin HTTP endpoints (role `admin`; absent with `serve --no-ai`):
+
+| Route | Body | Returns |
+|---|---|---|
+| `GET /v1/ai/providers` | | `{active: [{id, kind, model, url, default}], default, stored: [{id, kind, model, url, hasKey, default}], presets, configPath, anthropicSignedIn}` |
+| `PUT /v1/ai/providers/:id` | `{kind, url?, apiKey?, model?, default?: bool, test?: bool}` | `{ok, id, summary, test?: {ok, model?, answer?, error?}}`; an update without `apiKey` keeps the stored key; `test` (default true) sends one tiny question |
+| `DELETE /v1/ai/providers/:id` | | `{ok, removed, summary}` |
+| `POST /v1/ai/providers/default` | `{id}` | `{ok, summary}` |
 | `MMDB_EMBED_PROVIDER` | `local` \| `voyage` \| `openai`; default: `voyage` when `VOYAGE_API_KEY` is set, `openai` when `MMDB_EMBED_URL` is set, else `local` |
 | `VOYAGE_API_KEY` | Voyage AI key; model `voyage-3-large` or `MMDB_EMBED_MODEL` |
 | `MMDB_EMBED_URL` | Base URL of an OpenAI-compatible API (e.g. `https://api.openai.com/v1` or a local server); `MMDB_EMBED_API_KEY`, `MMDB_EMBED_MODEL` |
@@ -985,7 +1022,7 @@ notes; use a model-backed provider for semantic quality.
 
 ### 17.2 Ask
 
-`{"ask": "which customers spent most last week?", "db": "shop", "collections": ["orders"]?, "maxSteps": 6?, "readonly": true?, "asOf": "<rfc3339>"?}`
+`{"ask": "which customers spent most last week?", "db": "shop", "collections": ["orders"]?, "maxSteps": 6?, "readonly": true?, "asOf": "<rfc3339>"?, "provider": "deepseek"?, "model": "deepseek-reasoner"?}`
 → `{"answer": "...", "steps": [{"request": {...}, "result": {...}, "elapsedMs": n}], "model": "...", "usage": {"inputTokens": n, "outputTokens": n}}`.
 
 The model sees the shapes and indexes of the database's collections and
@@ -993,9 +1030,12 @@ three tools: `list_collections`, `describe_collection` and `run_request`
 (one mmdb request document). Every request it ran is returned in `steps`
 with a result summary, so the answer is auditable. In readonly mode (the
 default) mutating ops (`insert`, `update`, `delete`, `put`, DDL, …) are
-refused; `asOf` pins every read to an instant. Requests use adaptive
-thinking, medium effort, streaming, and server-side refusal fallbacks; a
-refusal surfaces as an error, a cut-off answer is marked as such.
+refused; `asOf` pins every read to an instant. On Anthropic, requests use
+adaptive thinking, medium effort, streaming, and server-side refusal
+fallbacks; a refusal surfaces as an error, a cut-off answer is marked as
+such. On OpenAI-compatible providers the same three tools are sent as
+functions and the loop runs over `tool_calls`. A provider's HTTP error
+(bad key, unreachable host) comes back as the request's error message.
 
 ### 17.3 Embeddings and `embed` collections
 

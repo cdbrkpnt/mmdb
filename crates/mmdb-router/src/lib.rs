@@ -612,7 +612,17 @@ async fn topology(State(st): State<AppState>) -> axum::Json<J> {
             .enumerate()
             .map(|(i, s)| {
                 let (status, _, _) = forward_raw(&st2, i, &Method::GET, "/healthz", &[], None);
-                j!({"index": i, "url": s, "healthy": status == 200})
+                let stats = if status == 200 {
+                    let (sc, body, _) = forward_raw(&st2, i, &Method::POST, "/v1/db", br#"{"stats":true}"#, Some("application/json"));
+                    if sc == 200 {
+                        serde_json::from_slice::<J>(&body).ok()
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                };
+                j!({"index": i, "url": s, "healthy": status == 200, "stats": stats})
             })
             .collect::<Vec<_>>()
     })
@@ -712,6 +722,18 @@ async fn unsupported() -> Response {
     RouterError::unsupported("this route is not available through the router in this version; address a shard directly").into_response()
 }
 
+/// Browser clients (the console's "inspect a router") need the same CORS
+/// headers the server sends.
+async fn cors(req: axum::extract::Request, next: axum::middleware::Next) -> Response {
+    let mut resp = if req.method() == Method::OPTIONS { (StatusCode::NO_CONTENT, "").into_response() } else { next.run(req).await };
+    let h = resp.headers_mut();
+    h.insert("access-control-allow-origin", axum::http::HeaderValue::from_static("*"));
+    h.insert("access-control-allow-methods", axum::http::HeaderValue::from_static("GET, POST, PUT, PATCH, DELETE, OPTIONS"));
+    h.insert("access-control-allow-headers", axum::http::HeaderValue::from_static("authorization, content-type"));
+    h.insert("access-control-max-age", axum::http::HeaderValue::from_static("86400"));
+    resp
+}
+
 pub fn router(state: Arc<RouterState>) -> Router {
     Router::new()
         .route("/healthz", get(healthz))
@@ -728,6 +750,7 @@ pub fn router(state: Arc<RouterState>) -> Router {
         .route("/v1/sync/clock", any(unsupported))
         .route("/v1/sync/pull", any(unsupported))
         .route("/v1/sync/push", any(unsupported))
+        .layer(axum::middleware::from_fn(cors))
         .with_state(state)
 }
 

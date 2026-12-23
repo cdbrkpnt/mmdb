@@ -26,11 +26,15 @@ pub struct AskOptions {
     pub collections: Option<Vec<String>>,
     /// Read every query as of this instant (nanoseconds since the epoch).
     pub as_of: Option<i64>,
+    /// Which configured language-model provider answers (e.g. `anthropic`, `deepseek`); `None` means the default.
+    pub provider: Option<String>,
+    /// Override the provider's model for this question.
+    pub model: Option<String>,
 }
 
 impl Default for AskOptions {
     fn default() -> Self {
-        AskOptions { max_steps: 6, readonly: true, collections: None, as_of: None }
+        AskOptions { max_steps: 6, readonly: true, collections: None, as_of: None, provider: None, model: None }
     }
 }
 
@@ -90,6 +94,11 @@ pub trait AiProvider: Send + Sync {
     /// Whether `ask` can be served.
     fn ask_available(&self) -> bool {
         false
+    }
+    /// The configured question-answering providers, one document each:
+    /// `{id, kind, model, default}`; keys are never included.
+    fn ask_providers(&self) -> Vec<Value> {
+        Vec::new()
     }
     fn ask(&self, engine: &Engine, db: &str, question: &str, opts: &AskOptions) -> Result<AskResult>;
 }

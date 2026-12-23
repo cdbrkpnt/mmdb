@@ -24,7 +24,7 @@ A document lives on shard `fnv1a64(memcomparable(_id)) mod N`. Inserts without `
 | DDL | fanned out to every shard |
 | transaction | forwarded when every operation targets one shard, else 501 |
 
-`GET /v1/router/topology` reports each shard's reachability.
+`GET /v1/router/topology` returns every shard with its URL, health and engine stats (`{shards: [{index, url, healthy, stats}], placement}`); the console's **Sharding** view shows it when connected to a router, or lets you point it at one.
 
 ## Not available through the router
 

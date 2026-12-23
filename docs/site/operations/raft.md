@@ -24,7 +24,7 @@ X-Mmdb-Leader: 1@10.0.0.1:7791
 {"error": {"code": "read_only", "message": "store is read-only (replica or follower)", "status": 503, "leader": "1@10.0.0.1:7791"}}
 ```
 
-Clients retry against the leader. The console's Cluster view shows the state.
+Clients retry against the leader. `GET /v1/cluster/status` reports `{mode: "raft", readOnly, leader: {id, addr}, raft: {node, role, term, commitIndex, appliedIndex, matchIndex, lastIndex, firstIndex, snapshotIndex, logBytes, peers: [{id, addr}], ...}}` (`mode: "standalone"` on a single server); the console's **Replication** view renders it with per-peer lag and the leader.
 
 ## How it works
 

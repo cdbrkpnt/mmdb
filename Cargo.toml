@@ -35,7 +35,7 @@ axum = { version = "0.7", features = ["json", "macros"] }
 tokio-stream = { version = "0.1", features = ["sync"] }
 futures-util = "0.3"
 clap = { version = "4", features = ["derive"] }
-ureq = { version = "2", default-features = false, features = ["json"] }
+ureq = { version = "2", default-features = false, features = ["json", "tls"] }
 
 # Keep the target directory small: this machine is short on disk.
 [profile.dev]
